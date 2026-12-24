@@ -110,7 +110,7 @@ const FOOD_DESCRIPTION_PLACEHOLDERS = [
     "Black coffee 1 cup",
 ];
 const FOOD_PLACEHOLDER_INTERVAL_MS = 2500;
-// Text logs usually answer in a few seconds (Groq), longer on the fallback.
+// Text logs usually answer in a few seconds, longer when the server retries.
 const TEXT_SCAN_EXPECTED_MS = 6000;
 const TEXT_SCAN_STEPS = [
     "Understanding your meal",

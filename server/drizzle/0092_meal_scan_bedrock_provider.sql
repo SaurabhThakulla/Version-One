@@ -1,0 +1,1 @@
+ALTER TYPE "public"."meal_scan_provider" ADD VALUE 'bedrock';

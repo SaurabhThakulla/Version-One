@@ -645,6 +645,13 @@
       "when": 1791552500723,
       "tag": "0091_raise_premium_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1798125679017,
+      "tag": "0092_meal_scan_bedrock_provider",
+      "breakpoints": true
     }
   ]
 }

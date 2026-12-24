@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { and, count, desc, eq, gte, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -6,6 +5,7 @@ import { db } from "../db/index.js";
 import { mealScans } from "../db/food.schema.js";
 import { users } from "../db/schema.js";
 import { logWarning } from "../utils/logger.js";
+import { askBedrock, isBedrockConfigured } from "./bedrock.service.js";
 import { countUnlocks } from "./usage-credits.service.js";
 
 // Meal scanning is capped per UTC calendar day, flat for every role -- no
@@ -15,36 +15,11 @@ import { countUnlocks } from "./usage-credits.service.js";
 //   freemium (Starter): 1 scan/day.
 const DEFAULT_DAILY_SCAN_LIMIT = 10;
 const DEFAULT_FREEMIUM_DAILY_SCAN_LIMIT = 3;
-// Gemini goes first. On a 9-item meal photo it answered in 9-12s with thinking
-// off (19-25s with it on), against 25-34s for CodeCraft at low reasoning and
-// 41-64s at its default; Groq is faster still (4-5s) but this account's 8,000
-// tokens/minute fits about two scans a minute. Overridable via GEMINI_MODEL.
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
-// Ministral 14B accepts image input and returned a full nutrient breakdown in
-// ~14s on a real meal photo. mistral-small/medium are not on this account's
-// plan (their per-minute request limit is 0, so every call is a 429).
-// It is the last resort: on the same photo the others read correctly it called
-// tofu "grilled chicken breast". Overridable via MISTRAL_MODEL.
-const DEFAULT_MISTRAL_MODEL = "ministral-14b-latest";
-// Groq's text default (GROQ_TEXT_MODEL) is text-only, so the photo path needs
-// its own vision model; qwen3.8-27b is the only one on this account's
-// /openai/v1/models list and scans in ~2s. Overridable via GROQ_VISION_MODEL.
-const DEFAULT_GROQ_VISION_MODEL = "qwen/qwen3.8-27b";
-// CodeCraft (https://codecraftapi.com) is an OpenAI-compatible gateway and the
-// first fallback after Gemini. Overridable via CODE_CRAFT_MODEL.
-export const CODE_CRAFT_BASE_URL = "https://codecraftapi.com/v1";
-// qwen3.8-max was the fastest vision model on CodeCraft for a full nutrition
-// scan in a local benchmark (16-20s over the real prompt; gemini-3.7-flash and
-// gpt-5.6-luna took 20-29s), with every result passing the schema.
-const DEFAULT_CODE_CRAFT_MODEL = "qwen3.8-max";
-// Most of a CodeCraft scan is hidden reasoning. At the default effort a 9-item
-// photo took 48-64s, past the per-provider cap below; "low" brought it to
-// 25-34s with the same items found and every nutrient still filled in.
-const CODE_CRAFT_REASONING_EFFORT = "low";
-// Per-provider cap. The shared scan budget below is what actually bounds a
-// request; this only stops one provider from taking all of a long budget.
-const DEFAULT_AI_TIMEOUT_MS = 45000;
-// The whole scan -- every provider, retries included -- has to answer before
+// Of five Bedrock vision models tested on two meal photos at the app's own image
+// quality, Gemma 3 12B was the fastest that named every food correctly each time
+// (8 of 8, 7-10s). Gemma 3 27B took 13-19s; Ministral 14B called tofu chicken.
+const MEAL_SCAN_MODEL = "google.gemma-3-12b-it";
+// The whole scan -- retry included -- has to answer before
 // the app gives up. Past that the app has already shown an error while the
 // scan still succeeds and still spends one of the user's daily scans.
 // App builds that send X-Client-Timeout-Ms get a budget just under what they
@@ -53,11 +28,8 @@ const DEFAULT_AI_TIMEOUT_MS = 45000;
 const DEFAULT_TOTAL_BUDGET_MS = 27000;
 const MAX_TOTAL_BUDGET_MS = 57000;
 const CLIENT_TIMEOUT_MARGIN_MS = 3000;
-// Below this, starting another provider cannot finish in time.
-const MIN_PROVIDER_BUDGET_MS = 4000;
 const HISTORY_LIMIT = 20;
 
-type MealScanProvider = "codecraft" | "mistral" | "groq" | "gemini";
 type UserRole = typeof users.$inferSelect["role"];
 
 export class DailyScanLimitError extends Error {
@@ -164,16 +136,14 @@ const OPTIONAL_NUTRIENT_KEYS = [
 ] as const satisfies readonly (keyof MealScanParsedResult["totals"])[];
 
 /**
- * Fills any nutrient the model left off `totals` by summing the items.
+ * Makes each nutrient total the sum of the items.
  *
- * The prompt already asks for totals to be the sum of the items, but a model
- * that runs out of attention tends to drop the tail of the object -- the
- * micronutrients -- so the app ends up with per-item numbers and no overall
- * figure to show. Deriving the sum here is exactly what was asked for, so it
- * cannot contradict the model: a total it did supply is left untouched, and
- * only absent ones are filled.
+ * The prompt asks the model for exactly that, but its arithmetic is unreliable:
+ * totals came back up to 100 kcal away from their own items, and the app shows
+ * the totals while logging the items. A total is kept as given only when no
+ * item carries that nutrient.
  *
- * A nutrient no item estimated stays absent rather than becoming 0, so "not
+ * A nutrient nobody estimated stays absent rather than becoming 0, so "not
  * measured" and "measured as none" remain distinguishable downstream.
  */
 export const withDerivedTotals = (
@@ -181,21 +151,12 @@ export const withDerivedTotals = (
 ): MealScanParsedResult => {
     const totals = { ...result.totals };
 
-    for (const key of OPTIONAL_NUTRIENT_KEYS) {
-        if (totals[key] !== undefined) continue;
-
-        let sum = 0;
-        let seen = false;
-        for (const item of result.items) {
-            const value = item[key];
-            if (typeof value === "number" && Number.isFinite(value)) {
-                sum += value;
-                seen = true;
-            }
-        }
-
-        if (seen) {
-            totals[key] = Math.round(sum * 100) / 100;
+    for (const key of NUTRIENT_KEYS) {
+        const values = result.items
+            .map((item) => item[key])
+            .filter((value) => value !== undefined);
+        if (values.length > 0) {
+            totals[key] = Math.round(values.reduce((sum, value) => sum + value, 0) * 100) / 100;
         }
     }
 
@@ -208,7 +169,7 @@ export const withDerivedTotals = (
 export const SCAN_NUTRIENT_REQUEST =
     "estimate calories (kcal), protein (g), carbs (g), fat (g), fiber (g), addedSugar (g), saturatedFat (g), transFat (g), sodium (mg), cholesterol (mg), potassium (mg), calcium (mg), iron (mg), vitaminA (mcg RAE), vitaminC (mg), vitaminD (mcg), and vitaminB12 (mcg) for each item.";
 
-export const SCAN_NUTRIENT_JSON_FIELDS =
+const SCAN_NUTRIENT_JSON_FIELDS =
     '"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"addedSugar":number,"saturatedFat":number,"transFat":number,"sodium":number,"cholesterol":number,"potassium":number,"calcium":number,"iron":number,"vitaminA":number,"vitaminC":number,"vitaminD":number,"vitaminB12":number';
 
 // Without this the models treat every micronutrient as "unavailable" and omit
@@ -217,13 +178,9 @@ export const SCAN_NUTRIENT_COVERAGE_RULE =
     "Estimate every nutrient listed above using standard food-composition data for that item and serving - micronutrients are expected for real food, not optional extras. Use 0 for a nutrient the food genuinely does not contain, and omit a field only when the item is not a real food. Never leave potassium, calcium, iron, vitaminA, vitaminC, vitaminD or vitaminB12 out: these are the ones models most often skip because they are absent from packaging labels, and a missing value is shown to the user as an unknown.";
 
 /**
- * The nutrient fields, as a Gemini response schema fragment.
- *
- * Asking for JSON is not the same as constraining its shape. Gemini was being
- * given responseMimeType alone, so dropping a field cost the model nothing --
- * and it consistently dropped the same ones, the micronutrients that do not
- * appear on a nutrition label. Declaring them required is what actually makes
- * them turn up.
+ * Asking for JSON is not the same as constraining its shape: a model that may
+ * drop a field drops the micronutrients that do not appear on a nutrition
+ * label. Declaring them required is what actually makes them turn up.
  */
 const NUTRIENT_KEYS = [
     "calories",
@@ -231,79 +188,51 @@ const NUTRIENT_KEYS = [
     "carbs",
     "fat",
     ...OPTIONAL_NUTRIENT_KEYS,
-];
+] as const;
 
-const PROCESSING_LEVELS = ["whole", "processed", "ultra_processed"];
-
-/**
- * The same shape in each provider's dialect.
- *
- * Built from one key list rather than written twice: the whole point is that
- * every nutrient is required, and two hand-maintained copies would drift until
- * one provider quietly stopped asking for something.
- *
- * Gemini spells its types in upper case; the OpenAI-compatible providers take
- * standard JSON Schema,
- * where strict mode additionally demands every property be listed in `required`
- * and additionalProperties be false.
- */
-const buildScanSchema = (dialect: "gemini" | "json-schema") => {
-    const upper = dialect === "gemini";
-    const t = (name: "object" | "array" | "number" | "string" | "boolean") =>
-        upper ? name.toUpperCase() : name;
-    const strictOnly = upper ? {} : { additionalProperties: false };
-
-    const nutrients = Object.fromEntries(
-        NUTRIENT_KEYS.map((key) => [key, { type: t("number") }])
-    );
-    const processingLevel = { type: t("string"), enum: PROCESSING_LEVELS };
-
-    return {
-        type: t("object"),
-        ...strictOnly,
-        properties: {
-            items: {
-                type: t("array"),
-                items: {
-                    type: t("object"),
-                    ...strictOnly,
-                    properties: {
-                        name: { type: t("string") },
-                        quantity: { type: t("string") },
-                        ...nutrients,
-                        processingLevel,
-                        isFried: { type: t("boolean") },
-                    },
-                    required: [
-                        "name",
-                        // Strict JSON Schema has no notion of an optional
-                        // property: anything not required is rejected outright,
-                        // so quantity is asked for and allowed to be empty.
-                        ...(upper ? [] : ["quantity"]),
-                        ...NUTRIENT_KEYS,
-                        "processingLevel",
-                        "isFried",
-                    ],
-                },
-            },
-            totals: {
-                type: t("object"),
-                ...strictOnly,
-                properties: {
-                    ...nutrients,
-                    processingLevel,
-                    isFried: { type: t("boolean") },
-                },
-                required: [...NUTRIENT_KEYS, "processingLevel", "isFried"],
-            },
-            notes: { type: t("string") },
-        },
-        required: ["items", "totals", ...(upper ? [] : ["notes"])],
-    };
+const nutrientProperties = Object.fromEntries(
+    NUTRIENT_KEYS.map((key) => [key, { type: "number" }])
+);
+const processingLevelProperty = {
+    type: "string",
+    enum: ["whole", "processed", "ultra_processed"],
 };
 
-export const SCAN_RESPONSE_SCHEMA = buildScanSchema("gemini");
-export const SCAN_JSON_SCHEMA = buildScanSchema("json-schema");
+// Strict mode demands every property be listed in `required` and
+// additionalProperties be false.
+export const SCAN_JSON_SCHEMA = {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+        items: {
+            type: "array",
+            items: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                    name: { type: "string" },
+                    quantity: { type: "string" },
+                    ...nutrientProperties,
+                    processingLevel: processingLevelProperty,
+                    isFried: { type: "boolean" },
+                },
+                required: ["name", "quantity", ...NUTRIENT_KEYS, "processingLevel", "isFried"],
+            },
+        },
+        totals: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+                ...nutrientProperties,
+                processingLevel: processingLevelProperty,
+                isFried: { type: "boolean" },
+            },
+            required: [...NUTRIENT_KEYS, "processingLevel", "isFried"],
+        },
+        notes: { type: "string" },
+    },
+    required: ["items", "totals", "notes"],
+};
 
 const SCAN_PROMPT = [
     "You are a nutrition assistant. Analyse the food in this image and estimate its nutrition.",
@@ -318,6 +247,17 @@ const SCAN_PROMPT = [
     `"totals":{${SCAN_NUTRIENT_JSON_FIELDS},"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean},"notes":string}`,
     "Numeric totals must be the sum of the items. totals.processingLevel should be the most processed level represented in the meal, and totals.isFried should be true if any item is fried.",
     "If the image contains no food, return an empty notes explaining that and a single item with zeroed macros named \"unknown\".",
+    // Common Gemma mix-ups. On 10 unseen Indian meal photos these took scans with every
+    // main dish right from 19 of 30 to 27 of 30.
+    "Many meals are Indian. Name each dish specifically, and check these common mix-ups against what is visible. Bread:",
+    "puri and luchi are deep-fried, golden and puffed or softly collapsed; bhatura is the same but large; papad is thin,",
+    "flat, brittle and blistered; roti and chapati are flat with dry brown spots; naan is thick and charred. Rice: if",
+    "the grains are coloured by spices or mixed with meat, egg or vegetables it is biryani, pulao or flavoured rice,",
+    "with its oil counted; only white grains are plain rice. Green dishes: call it palak paneer only if white paneer",
+    "cubes are visible in smooth green gravy; otherwise name it as saag, green chutney or a vegetable. Yellow dishes:",
+    "dal is soupy or has small split lentils; potato curry has chunks. With idli, dosa or vada, a pale or green dip is",
+    "chutney and an orange-brown broth is sambar. Count only the pieces you can see, and do not list a food you cannot",
+    "see.",
 ].join(" ");
 
 const buildScanPrompt = (userHint?: string) => {
@@ -377,13 +317,6 @@ const resolveScanAllowance = async (
     return { limit: getMealScanBaseLimit(role) + unlocks, canEarnWithAd: false };
 };
 
-const getAiTimeout = () => {
-    const configured = Number(process.env.MEAL_SCAN_AI_TIMEOUT_MS);
-    return Number.isFinite(configured) && configured > 0
-        ? configured
-        : DEFAULT_AI_TIMEOUT_MS;
-};
-
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const getStartOfTodayUtc = () => {
     const start = new Date();
@@ -412,274 +345,6 @@ const parseImageInput = (image: string, fallbackMimeType?: string) => {
         base64: trimmed,
     };
 };
-
-export const extractJson = (text: string): unknown => {
-    const trimmed = text.trim();
-    try {
-        return JSON.parse(trimmed);
-    } catch {
-        const firstBrace = trimmed.indexOf("{");
-        const lastBrace = trimmed.lastIndexOf("}");
-        if (firstBrace !== -1 && lastBrace > firstBrace) {
-            return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
-        }
-        throw new MealScanProviderError("AI provider returned a non-JSON response");
-    }
-};
-
-// Set once per scan and read by every provider request, so the shared budget
-// needs no extra parameter threaded through each provider.
-const scanDeadline = new AsyncLocalStorage<{ deadline: number }>();
-
-const remainingBudgetMs = () => {
-    const store = scanDeadline.getStore();
-    return store ? store.deadline - Date.now() : Number.POSITIVE_INFINITY;
-};
-
-const fetchWithTimeout = async (url: string, init: RequestInit) => {
-    const controller = new AbortController();
-    const timeoutMs = Math.max(0, Math.min(getAiTimeout(), remainingBudgetMs()));
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-        return await fetch(url, { ...init, signal: controller.signal });
-    } finally {
-        clearTimeout(timeout);
-    }
-};
-
-type ProviderResponse = { text: string; raw: unknown };
-
-const callGemini = async (
-    mimeType: string,
-    base64: string,
-    prompt: string
-): Promise<ProviderResponse> => {
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
-    if (!apiKey) {
-        throw new MealScanProviderError("Gemini is not configured");
-    }
-
-    const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
-    const response = await fetchWithTimeout(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "x-goog-api-key": apiKey,
-            },
-            body: JSON.stringify({
-                contents: [
-                    {
-                        parts: [
-                            { text: prompt },
-                            { inline_data: { mime_type: mimeType, data: base64 } },
-                        ],
-                    },
-                ],
-                generationConfig: {
-                    temperature: 0.2,
-                    responseMimeType: "application/json",
-                    responseSchema: SCAN_RESPONSE_SCHEMA,
-                    // Thinking was 3-4k tokens a scan, more than the answer
-                    // itself, and doubled the wait without changing what was
-                    // found. A GEMINI_MODEL that cannot switch thinking off
-                    // (the pro models) rejects a zero budget.
-                    thinkingConfig: { thinkingBudget: 0 },
-                },
-            }),
-        }
-    );
-
-    const raw = await response.json().catch(() => null);
-    if (!response.ok) {
-        const detail = (raw as any)?.error?.message ?? JSON.stringify(raw)?.slice(0, 300);
-        throw new MealScanProviderError(`Gemini request failed (${response.status}): ${detail}`);
-    }
-
-    const text = (raw as any)?.candidates?.[0]?.content?.parts
-        ?.map((part: { text?: string }) => part?.text ?? "")
-        .join("")
-        .trim();
-    if (!text) {
-        throw new MealScanProviderError("Gemini returned an empty response");
-    }
-
-    return { text, raw };
-};
-
-type OpenAICompatibleProvider = {
-    name: string;
-    logKey: string;
-    url: string;
-    apiKey: string | undefined;
-    model: string;
-    // Sent only when set: the accepted values differ per provider, and one a
-    // provider does not know is a 400.
-    reasoningEffort?: string;
-};
-
-// CodeCraft, Mistral and Groq all speak OpenAI's chat-completions format, so
-// they share one caller and differ only in endpoint, key and model.
-const callOpenAICompatible = async (
-    provider: OpenAICompatibleProvider,
-    mimeType: string,
-    base64: string,
-    prompt: string
-): Promise<ProviderResponse> => {
-    const { name, logKey, url, model, reasoningEffort } = provider;
-    const apiKey = provider.apiKey?.trim();
-    if (!apiKey) {
-        throw new MealScanProviderError(`${name} is not configured`);
-    }
-
-    const messages = [
-        {
-            role: "user",
-            content: [
-                { type: "text", text: prompt },
-                {
-                    type: "image_url",
-                    image_url: { url: `data:${mimeType};base64,${base64}` },
-                },
-            ],
-        },
-    ];
-
-    const send = (responseFormat: unknown) =>
-        fetchWithTimeout(url, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${apiKey}`,
-            },
-            body: JSON.stringify({
-                model,
-                temperature: 0.2,
-                response_format: responseFormat,
-                ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
-                messages,
-            }),
-        });
-
-    // Gateways like CodeCraft intermittently answer with a fast 5xx page
-    // (measured: roughly half of requests in a bad minute, each back in ~1s)
-    // while the next attempt succeeds. One quick retry turns most of those into
-    // a result instead of a fallback. Timeouts are not retried -- they already
-    // spent the full budget, and the next provider is the better bet.
-    const request = async (responseFormat: unknown) => {
-        const first = await send(responseFormat);
-        if (first.status < 500 || remainingBudgetMs() < MIN_PROVIDER_BUDGET_MS) return first;
-        logWarning(`meal-scan.${logKey}.retrying_after_5xx`, { model, status: first.status });
-        await first.body?.cancel().catch(() => undefined);
-        await new Promise((resolve) => setTimeout(resolve, 400));
-        return send(responseFormat);
-    };
-
-    // Same enforcement as Gemini: without a schema the model is free to drop
-    // the micronutrients, and it does. Not every model behind a gateway
-    // supports json_schema though, so a rejection falls back to plain JSON
-    // rather than failing the scan outright. Fewer nutrients beats no result.
-    let response = await request({
-        type: "json_schema",
-        json_schema: {
-            name: "meal_scan",
-            strict: true,
-            schema: SCAN_JSON_SCHEMA,
-        },
-    });
-    let raw = await response.json().catch(() => null);
-
-    if (!response.ok && response.status >= 400 && response.status < 500) {
-        logWarning(`meal-scan.${logKey}.schema_rejected`, {
-            model,
-            status: response.status,
-            detail: (raw as any)?.error?.message,
-        });
-        response = await request({ type: "json_object" });
-        raw = await response.json().catch(() => null);
-    }
-
-    if (!response.ok) {
-        const detail = (raw as any)?.error?.message ?? JSON.stringify(raw)?.slice(0, 300);
-        throw new MealScanProviderError(`${name} request failed (${response.status}): ${detail}`);
-    }
-
-    const text = (raw as any)?.choices?.[0]?.message?.content?.trim();
-    if (!text) {
-        throw new MealScanProviderError(`${name} returned an empty response`);
-    }
-
-    return { text, raw };
-};
-
-const callCodeCraft = (mimeType: string, base64: string, prompt: string) =>
-    callOpenAICompatible(
-        {
-            name: "CodeCraft",
-            logKey: "codecraft",
-            url: `${CODE_CRAFT_BASE_URL}/chat/completions`,
-            apiKey: process.env.CODE_CRAFT_API_KEY,
-            model: process.env.CODE_CRAFT_MODEL?.trim() || DEFAULT_CODE_CRAFT_MODEL,
-            reasoningEffort: CODE_CRAFT_REASONING_EFFORT,
-        },
-        mimeType,
-        base64,
-        prompt
-    );
-
-const callMistral = (mimeType: string, base64: string, prompt: string) =>
-    callOpenAICompatible(
-        {
-            name: "Mistral",
-            logKey: "mistral",
-            url: "https://api.mistral.ai/v1/chat/completions",
-            apiKey: process.env.MISTRAL_API_KEY,
-            model: process.env.MISTRAL_MODEL?.trim() || DEFAULT_MISTRAL_MODEL,
-        },
-        mimeType,
-        base64,
-        prompt
-    );
-
-const callGroq = (mimeType: string, base64: string, prompt: string) =>
-    callOpenAICompatible(
-        {
-            name: "Groq",
-            logKey: "groq",
-            url: "https://api.groq.com/openai/v1/chat/completions",
-            apiKey: process.env.GROQ_API_KEY,
-            model: process.env.GROQ_VISION_MODEL?.trim() || DEFAULT_GROQ_VISION_MODEL,
-        },
-        mimeType,
-        base64,
-        prompt
-    );
-
-const PROVIDER_CALLERS: Record<
-    MealScanProvider,
-    (mimeType: string, base64: string, prompt: string) => Promise<ProviderResponse>
-> = {
-    codecraft: callCodeCraft,
-    mistral: callMistral,
-    groq: callGroq,
-    gemini: callGemini,
-};
-
-// Tried in this order; the first to return a valid response wins, the rest act
-// as fallbacks.
-const PROVIDER_PRIORITY: { provider: MealScanProvider; apiKeyEnv: string }[] = [
-    { provider: "gemini", apiKeyEnv: "GEMINI_API_KEY" },
-    { provider: "codecraft", apiKeyEnv: "CODE_CRAFT_API_KEY" },
-    { provider: "groq", apiKeyEnv: "GROQ_API_KEY" },
-    { provider: "mistral", apiKeyEnv: "MISTRAL_API_KEY" },
-];
-
-// Only providers with a configured API key are attempted.
-export const getProviderOrder = (): MealScanProvider[] =>
-    PROVIDER_PRIORITY
-        .filter(({ apiKeyEnv }) => process.env[apiKeyEnv]?.trim())
-        .map(({ provider }) => provider);
 
 export const getDailyScanUsage = async (
     userId: string,
@@ -721,10 +386,8 @@ export const getDailyScanUsage = async (
 };
 
 export const scanMeal = async (userId: string, input: MealScanInput) => {
-    const providerOrder = getProviderOrder();
-    const primaryProvider = providerOrder[0];
-    if (!primaryProvider) {
-        throw new MealScanProviderError("No AI provider is configured for meal scanning");
+    if (!isBedrockConfigured()) {
+        throw new MealScanProviderError("Bedrock is not configured");
     }
 
     const { mimeType, base64 } = parseImageInput(input.image, input.mimeType);
@@ -773,7 +436,7 @@ export const scanMeal = async (userId: string, input: MealScanInput) => {
                 userId,
                 imageUrl: input.imageUrl ?? null,
                 status: "pending",
-                aiProvider: primaryProvider,
+                aiProvider: "bedrock",
             })
             .returning();
 
@@ -796,68 +459,59 @@ export const scanMeal = async (userId: string, input: MealScanInput) => {
         throw new Error("Could not create meal scan record");
     }
 
-    let lastRaw: unknown = null;
-    let lastError: unknown = null;
-
-    const deadline = Date.now() + resolveScanBudgetMs(input.clientTimeoutMs);
-
-    for (const provider of providerOrder) {
-        if (deadline - Date.now() < MIN_PROVIDER_BUDGET_MS) {
-            logWarning("meal-scan.budget_exhausted", { skipped: provider });
-            break;
-        }
-        try {
-            const { text, raw } = await scanDeadline.run({ deadline }, () =>
-                PROVIDER_CALLERS[provider]!(mimeType, base64, prompt)
-            );
-            lastRaw = raw;
-            const parsed = withDerivedTotals(
-                parsedResultSchema.parse(extractJson(text))
-            );
-
-            const [updated] = await db
-                .update(mealScans)
-                .set({
-                    status: "success",
-                    aiProvider: provider,
-                    rawAiResponse: raw,
-                    parsedResult: parsed,
-                    updatedAt: new Date(),
-                })
-                .where(eq(mealScans.id, scan.id))
-                .returning();
-
-            return {
-                scan: updated ?? scan,
-                provider,
-                result: parsed,
-                usage: {
-                    limit: usage.limit,
-                    used: usage.used + 1,
-                    remaining: Math.max(0, usage.limit - (usage.used + 1)),
-                    resetAt: usage.resetAt,
+    try {
+        const { result, raw } = await askBedrock(
+            {
+                model: MEAL_SCAN_MODEL,
+                content: [
+                    { type: "text", text: prompt },
+                    {
+                        type: "image_url",
+                        image_url: { url: `data:${mimeType};base64,${base64}` },
+                    },
+                ],
+                response_format: {
+                    type: "json_schema",
+                    json_schema: { name: "meal_scan", strict: true, schema: SCAN_JSON_SCHEMA },
                 },
-            };
-        } catch (error) {
-            logWarning(`Meal scan via ${provider} failed`, error);
-            lastError = error;
-        }
+            },
+            Date.now() + resolveScanBudgetMs(input.clientTimeoutMs),
+            (json) => withDerivedTotals(parsedResultSchema.parse(json))
+        );
+
+        const [updated] = await db
+            .update(mealScans)
+            .set({
+                status: "success",
+                rawAiResponse: raw,
+                parsedResult: result,
+                updatedAt: new Date(),
+            })
+            .where(eq(mealScans.id, scan.id))
+            .returning();
+
+        return {
+            scan: updated ?? scan,
+            provider: scan.aiProvider,
+            result,
+            usage: {
+                limit: usage.limit,
+                used: usage.used + 1,
+                remaining: Math.max(0, usage.limit - (usage.used + 1)),
+                resetAt: usage.resetAt,
+            },
+        };
+    } catch (error) {
+        logWarning("Meal scan failed", error);
+        await db
+            .update(mealScans)
+            .set({ status: "failed", updatedAt: new Date() })
+            .where(eq(mealScans.id, scan.id));
+
+        throw new MealScanProviderError(
+            `Meal scan failed: ${error instanceof Error ? error.message : error}`
+        );
     }
-
-    await db
-        .update(mealScans)
-        .set({
-            status: "failed",
-            rawAiResponse: lastRaw,
-            updatedAt: new Date(),
-        })
-        .where(eq(mealScans.id, scan.id));
-
-    throw new MealScanProviderError(
-        lastError instanceof Error
-            ? `Meal scan failed: ${lastError.message}`
-            : "Meal scan failed"
-    );
 };
 
 export const getMealScanHistory = async (userId: string) =>

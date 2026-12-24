@@ -8,7 +8,6 @@ import {
 } from "../src/constants/nutrition-targets.js";
 import {
     SCAN_JSON_SCHEMA,
-    SCAN_RESPONSE_SCHEMA,
     withDerivedTotals,
 } from "../src/services/meal-scan.service.js";
 import { insertNutritionGoalSchema } from "../src/utils/food.validation.js";
@@ -100,15 +99,18 @@ test("a nutrient missing from totals is derived from the items", () => {
     assert.equal(result.totals.iron, 3.5);
 });
 
-test("a total the model supplied is never overwritten", () => {
-    // Deriving must not contradict the model: only absent fields are filled.
+test("a total that disagrees with the items is replaced by their sum", () => {
+    // Real scan: the model said 515 kcal over items adding up to 415.
     const result = withDerivedTotals({
         items: [
-            { name: "rice", calories: 200, protein: 4, carbs: 44, fat: 1, sodium: 5 },
+            { name: "tofu", calories: 180, protein: 20, carbs: 4, fat: 10 },
+            { name: "corn", calories: 235, protein: 5, carbs: 40, fat: 2 },
         ],
-        totals: { calories: 200, protein: 4, carbs: 44, fat: 1, sodium: 400 },
+        totals: { calories: 515, protein: 25, carbs: 44, fat: 12, sodium: 400 },
     });
 
+    assert.equal(result.totals.calories, 415);
+    // No item carries sodium, so the supplied total is all there is.
     assert.equal(result.totals.sodium, 400);
 });
 
@@ -125,10 +127,9 @@ test("a nutrient no item estimated stays absent rather than becoming zero", () =
 });
 
 /**
- * Both providers are handed the same shape in their own dialect. The models
- * omit whatever is not required -- consistently the micronutrients, which are
- * the ones absent from a packaging label -- so these assertions are what stop a
- * scan silently going back to macros only.
+ * The models omit whatever is not required -- consistently the micronutrients,
+ * which are the ones absent from a packaging label -- so these assertions are
+ * what stop a scan silently going back to macros only.
  */
 const MICRONUTRIENTS = [
     "potassium",
@@ -140,35 +141,16 @@ const MICRONUTRIENTS = [
     "vitaminB12",
 ];
 
-test("both provider schemas require every micronutrient", () => {
-    for (const schema of [SCAN_RESPONSE_SCHEMA, SCAN_JSON_SCHEMA] as any[]) {
-        for (const scope of [schema.properties.totals, schema.properties.items.items]) {
-            MICRONUTRIENTS.forEach((key) => {
-                assert.ok(
-                    scope.required.includes(key),
-                    `${key} must be required, or the model will omit it`
-                );
-            });
-        }
+test("the scan schema requires every micronutrient", () => {
+    const schema = SCAN_JSON_SCHEMA as any;
+    for (const scope of [schema.properties.totals, schema.properties.items.items]) {
+        MICRONUTRIENTS.forEach((key) => {
+            assert.ok(
+                scope.required.includes(key),
+                `${key} must be required, or the model will omit it`
+            );
+        });
     }
-});
-
-test("the two dialects describe the same fields", () => {
-    // Written once and emitted twice on purpose: hand-maintained copies drift
-    // until one provider quietly stops asking for something.
-    const gemini = (SCAN_RESPONSE_SCHEMA as any).properties.totals;
-    const json = (SCAN_JSON_SCHEMA as any).properties.totals;
-
-    assert.deepEqual(
-        Object.keys(gemini.properties).sort(),
-        Object.keys(json.properties).sort()
-    );
-});
-
-test("each dialect uses its own type spelling", () => {
-    // Gemini rejects lower-case type names; JSON Schema rejects upper-case.
-    assert.equal((SCAN_RESPONSE_SCHEMA as any).type, "OBJECT");
-    assert.equal((SCAN_JSON_SCHEMA as any).type, "object");
 });
 
 test("the strict schema closes the object and requires every property", () => {

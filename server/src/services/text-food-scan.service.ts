@@ -3,30 +3,27 @@ import { and, count, eq, gte, lt, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { aiTextScans } from "../db/food.schema.js";
 import { users } from "../db/schema.js";
+import { logWarning } from "../utils/logger.js";
 import { countUnlocks } from "./usage-credits.service.js";
+import { askBedrock, isBedrockConfigured } from "./bedrock.service.js";
 import {
-    CODE_CRAFT_BASE_URL,
-    extractJson,
     parsedResultSchema,
     SCAN_NUTRIENT_COVERAGE_RULE,
-    SCAN_NUTRIENT_JSON_FIELDS,
     SCAN_NUTRIENT_REQUEST,
     withDerivedTotals,
     type MealScanParsedResult,
 } from "./meal-scan.service.js";
 
-// Text-only nutrition estimation via Groq, for a typed description like
+// Text-only nutrition estimation, for a typed description like
 // "1 roti wheat" rather than a photo. Deliberately separate from
 // meal-scan.service.ts: that module owns photo scanning. This has its own daily
 // quota (freemium 2 / premium 10), counted in the ai_text_scans table so it is
 // independent of the photo-scan budget.
 //
-// Verified on this account against Groq's /models list: fast (~1.2s) and more
-// accurate for nutrition JSON than llama-3.3-70b (120 vs 75 kcal for a roti),
-// while staying cheap and returning strict JSON. Overridable via GROQ_TEXT_MODEL.
-const DEFAULT_GROQ_TEXT_MODEL = "openai/gpt-oss-120b";
-// Fallback text model on CodeCraft; CODE_CRAFT_TEXT_MODEL overrides it.
-const DEFAULT_CODE_CRAFT_TEXT_MODEL = "gemini-3.7-flash";
+// gpt-oss-20b on Bedrock answered 24 of 24 test descriptions with valid JSON in
+// under 4s, and was closer than gpt-oss-120b on a roti and on boiled eggs. No
+// response_format: Bedrock's JSON modes make it emit a doubled opening brace.
+const TEXT_SCAN_MODEL = "openai.gpt-oss-20b-1:0";
 const DEFAULT_TIMEOUT_MS = 20000;
 
 // Daily caps, keyed by role. Freemium is deliberately low; premium/admin get more.
@@ -43,19 +40,57 @@ export class TextFoodScanLimitError extends Error {
     }
 }
 
+// The model repeats every label for every food, so it writes short ones and the
+// server expands them: 28% fewer output tokens, same accuracy over 54 test logs.
+const NUTRIENT_LABELS = {
+    kcal: "calories",
+    protein: "protein",
+    carbs: "carbs",
+    fat: "fat",
+    fiber: "fiber",
+    sodium: "sodium",
+    sugar: "addedSugar",
+    sat: "saturatedFat",
+    trans: "transFat",
+    chol: "cholesterol",
+    potassium: "potassium",
+    calcium: "calcium",
+    iron: "iron",
+    vitA: "vitaminA",
+    vitC: "vitaminC",
+    vitD: "vitaminD",
+    b12: "vitaminB12",
+};
+const LABELS: Record<string, string> = {
+    ...NUTRIENT_LABELS,
+    level: "processingLevel",
+    fried: "isFried",
+};
+
+export const expandLabels = (json: unknown): unknown => {
+    if (Array.isArray(json)) return json.map(expandLabels);
+    if (json === null || typeof json !== "object") return json;
+    return Object.fromEntries(
+        Object.entries(json).map(([key, value]) => [LABELS[key] ?? key, expandLabels(value)])
+    );
+};
+
 const PROMPT = [
     "You are a nutrition assistant. Analyse the food described by the user and estimate its nutrition.",
     "Identify each distinct food item, estimate a reasonable serving for what is described, and",
     SCAN_NUTRIENT_REQUEST,
     "Estimate addedSugar when it is not explicitly stated based on food type, ingredients, and preparation.",
     SCAN_NUTRIENT_COVERAGE_RULE,
-    'Classify processingLevel as "whole", "processed", or "ultra_processed"; for example home-style dal is whole, packaged namkeen is ultra_processed.',
-    "Set isFried to true when an item is deep-fried, shallow-fried, or cooked in visible oil.",
+    'Classify level as "whole", "processed", or "ultra_processed"; for example home-style dal is whole, packaged namkeen is ultra_processed.',
+    "Set fried to true when an item is deep-fried, shallow-fried, or cooked in visible oil.",
     "Respond with STRICT JSON only, no markdown, matching this shape:",
-    `{"items":[{"name":string,"quantity":string,${SCAN_NUTRIENT_JSON_FIELDS},"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean}],`,
-    `"totals":{${SCAN_NUTRIENT_JSON_FIELDS},"processingLevel":"whole"|"processed"|"ultra_processed","isFried":boolean},"notes":string}`,
-    "Numeric totals must be the sum of the items. totals.processingLevel should be the most processed level represented, and totals.isFried should be true if any item is fried.",
-    'If the text describes no food, return a single item named "unknown" with zeroed macros and explain why in notes.',
+    `{"items":[{"name":string,"quantity":string,${Object.keys(NUTRIENT_LABELS).map((label) => `"${label}":number`).join(",")},"level":"whole"|"processed"|"ultra_processed","fried":boolean}],`,
+    // The server sums the totals itself, but without these four the model
+    // miscounted quantities: 3 eggs once came back as 465 kcal.
+    '"totals":{"kcal":number,"protein":number,"carbs":number,"fat":number}}',
+    'If the text describes no food, return a single item named "unknown" with zeroed macros.',
+    "In the JSON, kcal is calories, sugar is addedSugar, sat is saturatedFat, trans is transFat, chol is cholesterol, vitA, vitC, vitD and b12 are the vitamins.",
+    "Item values are for the whole quantity, not one piece. Totals must be the sum of the items.",
 ].join(" ");
 
 const getTimeoutMs = () => {
@@ -93,139 +128,12 @@ export type TextFoodScanUsage = {
     resetAt: string;
 };
 
-type TextFoodScanProvider = "groq" | "codecraft";
-
 export type TextFoodScanResult = {
-    provider: TextFoodScanProvider;
+    provider: "bedrock";
     model: string;
     result: MealScanParsedResult;
     raw: unknown;
     usage: TextFoodScanUsage;
-};
-
-// Both providers speak OpenAI's chat-completions format; they differ only in
-// endpoint, key and model.
-const callChatCompletions = async (
-    name: string,
-    url: string,
-    apiKeyValue: string | undefined,
-    model: string,
-    description: string
-) => {
-    const apiKey = apiKeyValue?.trim();
-    if (!apiKey) {
-        throw new TextFoodScanProviderError(`${name} is not configured`);
-    }
-
-    const send = () =>
-        fetch(url, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${apiKey}`,
-            },
-            body: JSON.stringify({
-                model,
-                temperature: 0.2,
-                response_format: { type: "json_object" },
-                messages: [
-                    { role: "user", content: `${PROMPT}\n\nFood: ${description}` },
-                ],
-            }),
-            signal: AbortSignal.timeout(getTimeoutMs()),
-        });
-
-    let response: Response;
-
-    try {
-        response = await send();
-        // Same one-shot retry as meal-scan: gateways throw fast, transient 5xx
-        // pages that the very next attempt usually gets past.
-        if (response.status >= 500) {
-            await response.body?.cancel().catch(() => undefined);
-            await new Promise((resolve) => setTimeout(resolve, 400));
-            response = await send();
-        }
-    } catch (error) {
-        const timedOut = error instanceof Error
-            && (error.name === "TimeoutError" || error.name === "AbortError");
-        throw new TextFoodScanProviderError(
-            timedOut ? `${name} did not respond in time` : `Could not reach ${name}`
-        );
-    }
-
-    const raw = await response.json().catch(() => null);
-    if (!response.ok) {
-        const detail = (raw as any)?.error?.message ?? JSON.stringify(raw)?.slice(0, 300);
-        throw new TextFoodScanProviderError(`${name} request failed (${response.status}): ${detail}`);
-    }
-
-    const text = (raw as any)?.choices?.[0]?.message?.content?.trim();
-    if (!text) {
-        throw new TextFoodScanProviderError(`${name} returned an empty response`);
-    }
-
-    return {
-        model,
-        result: withDerivedTotals(parsedResultSchema.parse(extractJson(text))),
-        raw,
-    };
-};
-
-// Groq stays primary for text (fast and cheap for this); CodeCraft is the
-// fallback so a Groq outage no longer fails every text log. Only providers
-// with a key are tried, in this order.
-const TEXT_PROVIDERS: Array<{
-    provider: TextFoodScanProvider;
-    call: (description: string) => ReturnType<typeof callChatCompletions>;
-    configured: () => boolean;
-}> = [
-    {
-        provider: "groq",
-        configured: () => Boolean(process.env.GROQ_API_KEY?.trim()),
-        call: (description) =>
-            callChatCompletions(
-                "Groq",
-                "https://api.groq.com/openai/v1/chat/completions",
-                process.env.GROQ_API_KEY,
-                process.env.GROQ_TEXT_MODEL?.trim() || DEFAULT_GROQ_TEXT_MODEL,
-                description
-            ),
-    },
-    {
-        provider: "codecraft",
-        configured: () => Boolean(process.env.CODE_CRAFT_API_KEY?.trim()),
-        call: (description) =>
-            callChatCompletions(
-                "CodeCraft",
-                `${CODE_CRAFT_BASE_URL}/chat/completions`,
-                process.env.CODE_CRAFT_API_KEY,
-                process.env.CODE_CRAFT_TEXT_MODEL?.trim() ||
-                    process.env.CODE_CRAFT_MODEL?.trim() ||
-                    DEFAULT_CODE_CRAFT_TEXT_MODEL,
-                description
-            ),
-    },
-];
-
-const callTextProviders = async (description: string) => {
-    const providers = TEXT_PROVIDERS.filter((entry) => entry.configured());
-    if (providers.length === 0) {
-        throw new TextFoodScanProviderError("No AI provider is configured for text food logging");
-    }
-
-    let lastError: unknown = null;
-    for (const entry of providers) {
-        try {
-            return { provider: entry.provider, ...(await entry.call(description)) };
-        } catch (error) {
-            lastError = error;
-            console.warn(`Text food scan via ${entry.provider} failed`, error instanceof Error ? error.message : error);
-        }
-    }
-    throw lastError instanceof Error
-        ? lastError
-        : new TextFoodScanProviderError("Text food scan failed");
 };
 
 export const getTextScanUsage = async (userId: string): Promise<TextFoodScanUsage> => {
@@ -262,12 +170,16 @@ export const scanFoodDescription = async (
     userId: string,
     description: string
 ): Promise<TextFoodScanResult> => {
+    if (!isBedrockConfigured()) {
+        throw new TextFoodScanProviderError("Bedrock is not configured");
+    }
+
     const window = getUsageWindow();
     const dayKey = window.start.toISOString().slice(0, 10);
 
-    // Reserve a slot before the (paid) Groq call so concurrent requests cannot
+    // Reserve a slot before the (paid) AI call so concurrent requests cannot
     // both slip past the cap. The advisory lock serialises the count+insert per
-    // user per day; the reserved row is released below if the Groq call fails.
+    // user per day; the reserved row is released below if the AI call fails.
     const { reservationId, usage } = await db.transaction(async (tx) => {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`text-scan:${userId}:${dayKey}`}, 0))`);
 
@@ -316,14 +228,25 @@ export const scanFoodDescription = async (
     });
 
     try {
-        const { provider, model, result, raw } = await callTextProviders(description);
-        return { provider, model, result, raw, usage };
+        const { result, raw } = await askBedrock(
+            {
+                model: TEXT_SCAN_MODEL,
+                content: `${PROMPT}\n\nFood: ${description}`,
+                reasoning_effort: "low",
+            },
+            Date.now() + getTimeoutMs(),
+            (json) => withDerivedTotals(parsedResultSchema.parse(expandLabels(json)))
+        );
+        return { provider: "bedrock", model: TEXT_SCAN_MODEL, result, raw, usage };
     } catch (error) {
+        logWarning("Text food scan failed", error);
         // The scan did not happen, so it should not consume the user's quota.
         await db
             .delete(aiTextScans)
             .where(eq(aiTextScans.id, reservationId))
             .catch(() => undefined);
-        throw error;
+        throw new TextFoodScanProviderError(
+            `Text food scan failed: ${error instanceof Error ? error.message : error}`
+        );
     }
 };
