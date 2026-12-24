@@ -14,6 +14,13 @@
       "runtimeArgs": ["run", "dev", "--prefix", "D:/aura-dashboard", "--", "--port", "5175", "--strictPort"],
       "port": 5175,
       "autoPort": false
+    },
+    {
+      "name": "aurax-landing",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--prefix", "D:/aura-dashboard/landing", "--", "--port", "4330"],
+      "port": 4330,
+      "autoPort": false
     }
   ]
 }
