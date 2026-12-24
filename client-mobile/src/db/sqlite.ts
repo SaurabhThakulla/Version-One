@@ -209,8 +209,8 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase) {
             userId TEXT NOT NULL,
             kind TEXT NOT NULL,
             -- The device-issued id this edit created, if it created one. Once
-            -- the server answers with a real id, every reference to this is
-            -- rewritten -- in the plan tables and in the edits still queued.
+            -- the server answers with a real id, workout_plan_ids_local maps
+            -- it, and every reference to it is eventually rewritten.
             localId TEXT,
             -- The row being changed, and the row it hangs off.
             targetId TEXT,
@@ -221,6 +221,16 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase) {
             lastError TEXT,
             createdAt TEXT NOT NULL,
             updatedAt TEXT NOT NULL
+        );
+
+        -- The server id issued for each plan row created on the device.
+        -- applied = 1 once the plan tables use it, which waits for any running
+        -- workout to end because its draft is keyed by the device ids.
+        CREATE TABLE IF NOT EXISTS workout_plan_ids_local (
+            localId TEXT PRIMARY KEY NOT NULL,
+            userId TEXT NOT NULL,
+            serverId TEXT NOT NULL,
+            applied INTEGER NOT NULL DEFAULT 0
         );
 
         CREATE INDEX IF NOT EXISTS workout_plan_edits_user_seq_idx

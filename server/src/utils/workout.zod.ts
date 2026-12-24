@@ -78,7 +78,11 @@ export const exerciseMuscleTargetsSchema = z.object({
         ),
 });
 
+const clientMutationIdSchema = z.string().trim().min(1).max(200).optional();
+
 export const workoutSplitSchema = z.object({
+    /** Makes the create repeatable: a retry gets the row the first attempt made. */
+    clientMutationId: clientMutationIdSchema,
     title: z.string().trim().min(2).max(60),
     description: z.string().trim().max(160).optional().default(""),
 });
@@ -94,6 +98,8 @@ export const workoutSplitUpdateSchema = z.object({
 );
 
 export const workoutExerciseSchema = z.object({
+    /** Makes the create repeatable: a retry gets the row the first attempt made. */
+    clientMutationId: clientMutationIdSchema,
     exerciseCatalogId: z.string().uuid().nullable().optional(),
     title: z.string().trim().min(2).max(80),
     targetMuscle: z.string().trim().max(60).optional().default(""),
@@ -113,6 +119,8 @@ export const workoutExerciseUpdateSchema = z.object({
 );
 
 export const workoutSetSchema = z.object({
+    /** Makes the create repeatable: a retry gets the row the first attempt made. */
+    clientMutationId: clientMutationIdSchema,
     setNumber: z.number().int().min(1),
     reps: z.number().int().min(0).optional().default(0),
     weight: numericWorkoutValueSchema.optional().default(0),

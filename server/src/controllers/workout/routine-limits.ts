@@ -14,3 +14,9 @@ export const getRoutineLimitForRole = (role: string | undefined): number | null 
     if (role === "admin") return null;
     return role === "premium" ? PREMIUM_ROUTINE_LIMIT : FREE_ROUTINE_LIMIT;
 };
+
+export class RoutineLimitReachedError extends Error {
+    constructor(readonly limit: number) {
+        super("Routine limit reached");
+    }
+}

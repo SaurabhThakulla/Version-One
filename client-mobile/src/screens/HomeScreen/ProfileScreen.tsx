@@ -1879,6 +1879,18 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
         workoutSplitsQuery,
     ]);
 
+    // Above the loading/error early returns: a hook below them crashes the
+    // screen once the profile arrives ("Rendered more hooks").
+    const recoveryScore = calculateProfileRecoveryScore(
+        workoutHistoryQuery.data?.sessions ?? [],
+        nutritionSummaryQuery.data,
+        foodDiaryQuery.data?.meals ?? []
+    );
+    const recoveryHistory = useMemo(
+        () => buildRecoveryHistory(workoutHistoryQuery.data?.sessions ?? [], auraActivityRange, recoveryScore),
+        [auraActivityRange, recoveryScore, workoutHistoryQuery.data?.sessions]
+    );
+
     if (loading) {
         return (
             <SafeAreaView style={styles.container} edges={["left", "right"]}>
@@ -1917,11 +1929,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             month: "short",
         })
         : "Sunday";
-    const recoveryScore = calculateProfileRecoveryScore(
-        workoutHistoryQuery.data?.sessions ?? [],
-        nutritionSummaryQuery.data,
-        foodDiaryQuery.data?.meals ?? []
-    );
     const isFreemiumUser = isRoleLoading || isFreeUser;
     const detailAccessTier: DetailAccessTier = isRoleLoading
         ? "free"
@@ -1930,10 +1937,6 @@ export default function ProfileScreen({ onTabPress }: ProfileScreenProps) {
             : hasRevenueCatStarterAccess
                 ? "starter"
                 : "free";
-    const recoveryHistory = useMemo(
-        () => buildRecoveryHistory(workoutHistoryQuery.data?.sessions ?? [], auraActivityRange, recoveryScore),
-        [auraActivityRange, recoveryScore, workoutHistoryQuery.data?.sessions]
-    );
     const plannedExerciseDetail = buildExerciseDetailMetrics(
         workoutSplitsQuery.data?.splits ?? [],
         workoutCatalogQuery.data?.exercises ?? []

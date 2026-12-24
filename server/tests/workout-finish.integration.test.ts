@@ -58,6 +58,7 @@ describe(
         ) => Promise<{ status: number; body: any }>;
 
         const userId = "00000000-0000-4000-8000-00000000f001";
+        let role = "premium";
         const catalogId = "00000000-0000-4000-8000-00000000f002";
         const muscleId = "00000000-0000-4000-8000-00000000f003";
         // Slugs are unique across the catalogue, and a developer database
@@ -84,7 +85,7 @@ describe(
             // and nothing else, so this exercises the real handlers without
             // needing a signed token or the paid-access gate.
             app.use((req, _res, next) => {
-                (req as any).userId = { id: userId, role: "premium" };
+                (req as any).userId = { id: userId, role };
                 next();
             });
             app.use("/workouts", workoutRouter);
@@ -383,6 +384,90 @@ describe(
                 0,
                 "the one-time split should be reclaimed with its session"
             );
+        });
+
+        it("a create sent again returns the first row instead of a second one", async () => {
+            const { eq } = await import("drizzle-orm");
+            const send = async (url: string, body: object) => {
+                // Two at once, as when a timed-out request is still running.
+                const results = await Promise.all([
+                    request("post", url, body),
+                    request("post", url, body),
+                ]);
+                const later = await request("post", url, body);
+                assert.deepEqual(results.map((result) => result.status).sort(), [200, 201]);
+                assert.equal(later.status, 200);
+                assert.equal(later.body.replayed, true);
+                return [...results, later].map((result) => result.body);
+            };
+            const onlyId = (ids: string[]) => {
+                assert.equal(new Set(ids).size, 1);
+                return ids[0]!;
+            };
+
+            const splitBody = { title: "Repeat Day", clientMutationId: `${runId}-split` };
+            const splitId = onlyId((await send("/workouts/splits", splitBody)).map((body) => body.split.id));
+
+            const exercises = await send(`/workouts/splits/${splitId}/exercises`, {
+                title: "Bench Press",
+                clientMutationId: `${runId}-exercise`,
+            });
+            const exerciseId = onlyId(exercises.map((body) => body.exercise.id));
+            // The app removes this blank set, so a retry has to name it as well.
+            onlyId(exercises.map((body) => body.exercise.sets[0].id));
+
+            const setId = onlyId((await send(`/workouts/exercises/${exerciseId}/sets`, {
+                setNumber: 1,
+                reps: 10,
+                weight: 60,
+                clientMutationId: `${runId}-set`,
+            })).map((body) => body.set.id));
+
+            const exerciseRows = await db.select().from(schema.workoutExercises)
+                .where(eq(schema.workoutExercises.splitId, splitId));
+            const setRows = await db.select().from(schema.workoutSets)
+                .where(eq(schema.workoutSets.exerciseId, exerciseId));
+            assert.equal(exerciseRows.length, 1);
+            assert.equal(setRows.length, 2, "the blank set and the one that was sent");
+            assert.ok(setRows.some((row: any) => row.id === setId));
+
+            // Deleted since: a late retry must not bring it back.
+            await db.delete(schema.workoutSplits).where(eq(schema.workoutSplits.id, splitId));
+            assert.equal((await request("post", "/workouts/splits", splitBody)).status, 404);
+        });
+
+        it("the routine limit refuses a new routine but not a repeat of the last one", async () => {
+            const { eq } = await import("drizzle-orm");
+            role = "user";
+            try {
+                const body = (n: number) => ({ title: `Routine ${n}`, clientMutationId: `${runId}-limit-${n}` });
+                const ids: string[] = [];
+                for (let n = 1; n <= 5; n += 1) {
+                    const created = await request("post", "/workouts/splits", body(n));
+                    assert.equal(created.status, 201);
+                    ids.push(created.body.split.id);
+                }
+                const repeat = await request("post", "/workouts/splits", body(5));
+                assert.equal(repeat.status, 200);
+                assert.equal(repeat.body.split.id, ids[4]);
+
+                const refused = await request("post", "/workouts/splits", body(6));
+                assert.equal(refused.status, 422);
+                assert.equal(refused.body.code, "ROUTINE_LIMIT_REACHED");
+
+                // The refusal left no claim behind, so it works once there is room.
+                await db.delete(schema.workoutSplits).where(eq(schema.workoutSplits.id, ids[0]!));
+                assert.equal((await request("post", "/workouts/splits", body(6))).status, 201);
+            } finally {
+                role = "premium";
+            }
+        });
+
+        it("creates without an id still make a row each time", async () => {
+            const first = await request("post", "/workouts/splits", { title: "Older App" });
+            const second = await request("post", "/workouts/splits", { title: "Older App" });
+            assert.deepEqual([first.status, second.status], [201, 201]);
+            assert.notEqual(first.body.split.id, second.body.split.id);
         });
 
         it("an abandoned empty-workout split is collected", async () => {

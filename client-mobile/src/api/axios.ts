@@ -147,7 +147,7 @@ const requestTokenRefresh = async () => {
 	const { refreshToken, setTokens, clearAuth } = useAuthStore.getState();
 
 	if (!refreshToken) {
-		await clearAuth();
+		await clearAuth({ expired: true });
 		throw new Error("Missing refresh token");
 	}
 
@@ -176,7 +176,12 @@ const requestTokenRefresh = async () => {
 
 		return nextAccessToken;
 	} catch (error) {
-		await clearAuth();
+		// Only the server refusing the token ends the session. A timeout, a lost
+		// connection or a server fault says nothing about it.
+		const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+		if (status === 400 || status === 401) {
+			await clearAuth({ expired: true });
+		}
 		throw error;
 	}
 };

@@ -13,6 +13,7 @@ import {
     workoutSplitSchema,
     workoutSplitUpdateSchema,
 } from "../../utils/workout.zod.js";
+import { claimCreate } from "../../utils/idempotency.js";
 import { parseUuidParam } from "../../utils/params.zod.js";
 import {
     getCatalogExercise,
@@ -24,7 +25,7 @@ import {
     serializePlannedSet,
     TEMPORARY_WORKOUT_DESCRIPTION,
 } from "./workout.service.js";
-import { getRoutineLimitForRole } from "./routine-limits.js";
+import { getRoutineLimitForRole, RoutineLimitReachedError } from "./routine-limits.js";
 
 export const workoutSplitsRouter = express.Router();
 
@@ -93,46 +94,75 @@ workoutSplitsRouter.post("/splits", async (req: Request, res: Response) => {
 
         const payload = workoutSplitSchema.parse(req.body);
 
-        // 5 saved routines free, 20 on Premium. 422 rather than 403: the app's
-        // sync treats 403 as a lapsed subscription and stops every upload.
-        const limit = getRoutineLimitForRole(req.userId?.role);
-        if (limit !== null && payload.description !== TEMPORARY_WORKOUT_DESCRIPTION) {
-            const [saved] = await db
-                .select({ total: count() })
-                .from(workoutSplits)
-                .where(and(
-                    eq(workoutSplits.userId, userId),
-                    ne(workoutSplits.description, TEMPORARY_WORKOUT_DESCRIPTION)
-                ));
-            if ((saved?.total ?? 0) >= limit) {
-                return res.status(422).json({
-                    success: false,
-                    code: "ROUTINE_LIMIT_REACHED",
-                    message: `You can keep up to ${limit} routines.`,
-                    limit,
-                });
+        const result = await db.transaction(async (tx) => {
+            const claim = await claimCreate(
+                tx as unknown as typeof db,
+                userId,
+                payload.clientMutationId
+            );
+            if (!claim.isNew) {
+                const [split] = await tx
+                    .select()
+                    .from(workoutSplits)
+                    .where(and(eq(workoutSplits.id, claim.id), eq(workoutSplits.userId, userId)));
+                return { split, replayed: true };
             }
+
+            // After the replay check: retrying the create that used the last
+            // free slot must not be refused by the routine it made.
+            // Thrown so that the claim is rolled back with it.
+            const limit = getRoutineLimitForRole(req.userId?.role);
+            if (limit !== null && payload.description !== TEMPORARY_WORKOUT_DESCRIPTION) {
+                const [saved] = await tx
+                    .select({ total: count() })
+                    .from(workoutSplits)
+                    .where(and(
+                        eq(workoutSplits.userId, userId),
+                        ne(workoutSplits.description, TEMPORARY_WORKOUT_DESCRIPTION)
+                    ));
+                if ((saved?.total ?? 0) >= limit) {
+                    throw new RoutineLimitReachedError(limit);
+                }
+            }
+
+            const [split] = await tx
+                .insert(workoutSplits)
+                .values({
+                    id: claim.id,
+                    userId,
+                    title: payload.title,
+                    description: payload.description,
+                })
+                .returning();
+            return { split, replayed: false };
+        });
+
+        // Made by an earlier attempt and deleted since.
+        if (!result.split) {
+            return res.status(404).json({ success: false, message: "Workout split not found" });
         }
 
-        const [split] = await db
-            .insert(workoutSplits)
-            .values({
-                userId,
-                title: payload.title,
-                description: payload.description,
-            })
-            .returning();
-
-        return res.status(201).json({
+        return res.status(result.replayed ? 200 : 201).json({
             success: true,
-            message: "Workout split created",
+            message: result.replayed ? "Workout split already created" : "Workout split created",
             split: {
-                ...split,
+                ...result.split,
                 exercises: [],
             },
-            splitId: split!.id,
+            splitId: result.split.id,
+            replayed: result.replayed,
         });
     } catch (error) {
+        // 5 saved routines free, 20 on Premium. 422 rather than 403: the app's
+        // sync treats 403 as a lapsed subscription and stops every upload.
+        if (error instanceof RoutineLimitReachedError) {
+            return res.status(422).json({
+                success: false,
+                code: "ROUTINE_LIMIT_REACHED",
+                message: `You can keep up to ${error.limit} routines.`,
+                limit: error.limit,
+            });
+        }
         if (error instanceof ZodError) {
             return res.status(400).json({ success: false, message: "Invalid input" });
         }
@@ -241,10 +271,29 @@ workoutSplitsRouter.post("/splits/:splitId/exercises", async (
         // logged values and completion are only persisted to a session when
         // the workout is finished (see buildFinishExercises), so this default
         // set never reaches workout history unless the user actually checks it.
-        const { exercise, defaultSet } = await db.transaction(async (tx) => {
+        const { exercise, sets, replayed } = await db.transaction(async (tx) => {
+            const claim = await claimCreate(
+                tx as unknown as typeof db,
+                userId,
+                payload.clientMutationId
+            );
+            if (!claim.isNew) {
+                const [existing] = await tx
+                    .select()
+                    .from(workoutExercises)
+                    .where(and(eq(workoutExercises.id, claim.id), eq(workoutExercises.userId, userId)));
+                const existingSets = await tx
+                    .select()
+                    .from(workoutSets)
+                    .where(and(eq(workoutSets.exerciseId, claim.id), eq(workoutSets.userId, userId)))
+                    .orderBy(asc(workoutSets.setNumber));
+                return { exercise: existing, sets: existingSets, replayed: true };
+            }
+
             const [createdExercise] = await tx
                 .insert(workoutExercises)
                 .values({
+                    id: claim.id,
                     splitId,
                     userId,
                     exerciseCatalogId: payload.exerciseCatalogId ?? null,
@@ -267,18 +316,24 @@ workoutSplitsRouter.post("/splits/:splitId/exercises", async (
                 })
                 .returning();
 
-            return { exercise: createdExercise!, defaultSet: createdSet! };
+            return { exercise: createdExercise, sets: [createdSet!], replayed: false };
         });
 
-        return res.status(201).json({
+        // Made by an earlier attempt and deleted since.
+        if (!exercise) {
+            return res.status(404).json({ success: false, message: "Workout exercise not found" });
+        }
+
+        return res.status(replayed ? 200 : 201).json({
             success: true,
-            message: "Workout exercise created",
+            message: replayed ? "Workout exercise already created" : "Workout exercise created",
             exercise: {
                 ...exercise,
                 trackingType: catalogExercise?.trackingType === "cardio" ? "cardio" : "strength",
-                sets: [serializePlannedSet(defaultSet)],
+                sets: sets.map(serializePlannedSet),
             },
             exerciseId: exercise.id,
+            replayed,
         });
     } catch (error) {
         if (error instanceof ZodError) {
@@ -439,23 +494,46 @@ workoutSplitsRouter.post("/exercises/:exerciseId/sets", async (
             return res.status(404).json({ success: false, message: "Workout exercise not found" });
         }
 
-        const [set] = await db
-            .insert(workoutSets)
-            .values({
-                exerciseId,
+        const { set, replayed } = await db.transaction(async (tx) => {
+            const claim = await claimCreate(
+                tx as unknown as typeof db,
                 userId,
-                setNumber: payload.setNumber,
-                reps: payload.reps,
-                weight: payload.weight.toString(),
-                distanceKm: payload.distanceKm.toString(),
-                durationMinutes: payload.durationMinutes,
-            })
-            .returning();
+                payload.clientMutationId
+            );
+            if (!claim.isNew) {
+                const [existing] = await tx
+                    .select()
+                    .from(workoutSets)
+                    .where(and(eq(workoutSets.id, claim.id), eq(workoutSets.userId, userId)));
+                return { set: existing, replayed: true };
+            }
 
-        return res.status(201).json({
+            const [created] = await tx
+                .insert(workoutSets)
+                .values({
+                    id: claim.id,
+                    exerciseId,
+                    userId,
+                    setNumber: payload.setNumber,
+                    reps: payload.reps,
+                    weight: payload.weight.toString(),
+                    distanceKm: payload.distanceKm.toString(),
+                    durationMinutes: payload.durationMinutes,
+                })
+                .returning();
+            return { set: created, replayed: false };
+        });
+
+        // Made by an earlier attempt and deleted since.
+        if (!set) {
+            return res.status(404).json({ success: false, message: "Workout set not found" });
+        }
+
+        return res.status(replayed ? 200 : 201).json({
             success: true,
-            message: "Workout set created",
-            set: serializePlannedSet(set!),
+            message: replayed ? "Workout set already created" : "Workout set created",
+            set: serializePlannedSet(set),
+            replayed,
         });
     } catch (error) {
         if (error instanceof ZodError) {

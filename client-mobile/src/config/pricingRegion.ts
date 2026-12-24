@@ -4,7 +4,7 @@ import type { RevenueCatPeriod } from "./revenueCat";
  * Which pricing a buyer sees on Android (Paddle). iOS is unaffected: the App
  * Store sets its own per-storefront prices.
  *
- *   india         -- the existing flow: Paddle catalogue prices, PROMO50 framing
+ *   india         -- UPI, at the prices the server lists for it
  *   nepal         -- fixed NPR prices; checkout happens on aurax.fit
  *   international -- Paddle's price for the buyer's country (per-country
  *                    overrides on the Paddle price), shown plainly
@@ -28,8 +28,8 @@ export const getPricingRegion = (): PricingRegion => {
         timeZone = undefined;
     }
 
-    // Unknown zone keeps the flow that existed before regions did.
-    if (!timeZone || INDIA_TIMEZONES.has(timeZone)) return "india";
+    if (!timeZone) return "international";
+    if (INDIA_TIMEZONES.has(timeZone)) return "india";
     if (NEPAL_TIMEZONES.has(timeZone)) return "nepal";
     return "international";
 };
@@ -41,7 +41,7 @@ type FixedRegionPrices = {
 };
 
 // Premium only -- the one tier sold on the paywall. Nepal is the only region
-// whose price does not come from Paddle, since it does not check out there.
+// whose price is written here, since it does not check out through our server.
 export const NEPAL_PRICES: FixedRegionPrices = {
     currency: "NPR",
     amountMinor: { monthly: 9900, yearly: 99900 },

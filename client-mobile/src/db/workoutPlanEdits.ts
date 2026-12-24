@@ -4,6 +4,7 @@ import type {
     WorkoutTrackingType,
 } from "../api/workout";
 import { TEMPORARY_WORKOUT_DESCRIPTION } from "../api/workout";
+import { isAttemptDue } from "../services/workout/syncBackoff";
 import { createLocalId, getSQLiteDb, nowIso } from "./sqlite";
 import { getWorkoutSplitLocal } from "./workoutSplitsLocal";
 
@@ -26,9 +27,9 @@ type BindValue = string | number | null;
  *
  * The hard part is ids. A split created here has a device id, and the exercises
  * and sets added to it point at that id -- so when the server finally issues a
- * real one, every reference has to move with it: the rows in the plan tables,
- * and the edits still queued behind it. `applyServerId` is that rewrite, and it
- * is why edits are replayed strictly in the order they were made.
+ * real one, every reference has to move with it. `recordServerId` notes the
+ * pair, uploads resolve ids through it, and `applyServerIds` rewrites the rows
+ * on the device once no running workout is keyed by the old ids.
  */
 
 export type WorkoutPlanEditKind =
@@ -71,7 +72,54 @@ export const createLocalPlanId = () => createLocalId("localplan");
 export const isLocalPlanId = (id: string | null | undefined) =>
     Boolean(id && id.startsWith(LOCAL_ID_PREFIX));
 
+/**
+ * The id a plan row goes by on this device now.
+ *
+ * A screen opened before the server's id was applied still holds the old one,
+ * so everything that reads or writes the plan tables passes its ids through here.
+ */
+async function currentPlanId(userId: string, id: string) {
+    if (!isLocalPlanId(id)) {
+        return id;
+    }
+
+    const db = await getSQLiteDb();
+    const row = await db.getFirstAsync<{ serverId: string }>(
+        `SELECT serverId FROM workout_plan_ids_local
+         WHERE userId = ? AND localId = ? AND applied = 1`,
+        [userId, id]
+    );
+    return row?.serverId ?? id;
+}
+
+/** `getWorkoutSplitLocal`, for a caller whose id may since have been replaced. */
+export async function getCurrentWorkoutSplitLocal(userId: string, splitId: string) {
+    return getWorkoutSplitLocal(userId, await currentPlanId(userId, splitId));
+}
+
+/** The id to send the server: its own, or a device id if it never issued one. */
+export async function toServerPlanId(userId: string, id: string) {
+    if (!isLocalPlanId(id)) {
+        return id;
+    }
+
+    const db = await getSQLiteDb();
+    const row = await db.getFirstAsync<{ serverId: string }>(
+        "SELECT serverId FROM workout_plan_ids_local WHERE userId = ? AND localId = ?",
+        [userId, id]
+    );
+    return row?.serverId ?? id;
+}
+
 /* -------------------- queue -------------------- */
+
+let planRevision = 0;
+
+/**
+ * Changes on every plan edit. A download that sees a different value after its
+ * request than before is older than what is on the device.
+ */
+export const getPlanRevision = () => planRevision;
 
 type EnqueueInput = {
     userId: string;
@@ -83,6 +131,7 @@ type EnqueueInput = {
 };
 
 async function enqueue(input: EnqueueInput) {
+    planRevision += 1;
     const db = await getSQLiteDb();
     const createdAt = nowIso();
 
@@ -106,6 +155,21 @@ async function enqueue(input: EnqueueInput) {
 }
 
 /**
+ * Rewrites a queued edit, unless its upload has started. Reports whether it did.
+ * The check is in the UPDATE itself so an upload cannot claim it in between.
+ */
+async function replaceUnsentPayload(seq: number, payload: Record<string, unknown>) {
+    planRevision += 1;
+    const db = await getSQLiteDb();
+    const result = await db.runAsync(
+        `UPDATE workout_plan_edits_local
+         SET payloadJson = ?, updatedAt = ? WHERE seq = ? AND attemptCount = 0`,
+        [JSON.stringify(payload), nowIso(), seq]
+    );
+    return result.changes > 0;
+}
+
+/**
  * Folds an edit into one already queued for the same row, where that is the
  * same thing as making both.
  *
@@ -116,7 +180,8 @@ async function enqueue(input: EnqueueInput) {
  *
  * Only against the *last* edit in the queue, and only when nothing else has
  * touched that row since: merging past an intervening delete or create would
- * reorder history.
+ * reorder history. Never into one whose upload has started either -- the request
+ * has already left with the old values.
  */
 async function enqueueUpdate(input: EnqueueInput & { targetId: string }) {
     const db = await getSQLiteDb();
@@ -137,12 +202,9 @@ async function enqueueUpdate(input: EnqueueInput & { targetId: string }) {
             ...(JSON.parse(last.payloadJson) as Record<string, unknown>),
             ...input.payload,
         };
-        await db.runAsync(
-            `UPDATE workout_plan_edits_local
-             SET payloadJson = ?, updatedAt = ? WHERE seq = ?`,
-            [JSON.stringify(merged), nowIso(), last.seq]
-        );
-        return;
+        if (await replaceUnsentPayload(last.seq, merged)) {
+            return;
+        }
     }
 
     await enqueue(input);
@@ -150,7 +212,8 @@ async function enqueueUpdate(input: EnqueueInput & { targetId: string }) {
 
 /**
  * Removes queued edits for a row the user has just deleted, and reports whether
- * the row ever existed on the server.
+ * its create was still waiting, never sent. One that was sent may exist on the
+ * server whatever became of the answer, so that still needs a delete.
  *
  * A split created and deleted before the phone next had signal never needs to
  * reach the server at all -- creating it only to delete it would be two
@@ -159,19 +222,19 @@ async function enqueueUpdate(input: EnqueueInput & { targetId: string }) {
  */
 async function dropQueuedEditsFor(
     userId: string,
-    ids: string[]
-): Promise<{ hadPendingCreate: boolean }> {
-    if (ids.length === 0) {
-        return { hadPendingCreate: false };
-    }
-
+    deletedId: string,
+    childIds: string[] = []
+): Promise<{ hadUnsentCreate: boolean }> {
     const db = await getSQLiteDb();
+    const ids = [deletedId, ...childIds];
     const placeholders = ids.map(() => "?").join(", ");
-    const creates = await db.getAllAsync<{ seq: number }>(
+    // The deleted row's own create only: a routine the server has can still hold
+    // an exercise it has not, and deleting it must reach the server.
+    const create = await db.getFirstAsync<{ seq: number }>(
         `SELECT seq FROM workout_plan_edits_local
          WHERE userId = ? AND kind IN ('create_split', 'create_exercise', 'create_set')
-           AND localId IN (${placeholders})`,
-        [userId, ...ids]
+           AND attemptCount = 0 AND localId = ?`,
+        [userId, deletedId]
     );
 
     await db.runAsync(
@@ -181,24 +244,50 @@ async function dropQueuedEditsFor(
         [userId, ...ids, ...ids, ...ids]
     );
 
-    return { hadPendingCreate: creates.length > 0 };
+    return { hadUnsentCreate: Boolean(create) };
 }
 
-export async function getDuePlanEdits(userId: string): Promise<WorkoutPlanEditRow[]> {
+/**
+ * Takes the next edit to upload, or null when there is none ready.
+ *
+ * Only ever the oldest: while it is cooling off after a failure, everything
+ * behind it waits too, since those edits may depend on it. Counting the attempt
+ * before the request is what stops a new edit from merging into this one.
+ */
+export async function claimNextPlanEdit(userId: string): Promise<WorkoutPlanEditRow | null> {
     const db = await getSQLiteDb();
-    return db.getAllAsync<WorkoutPlanEditRow>(
-        `SELECT * FROM workout_plan_edits_local
-         WHERE userId = ? AND (nextAttemptAt IS NULL OR nextAttemptAt <= ?)
-         ORDER BY seq ASC`,
-        [userId, nowIso()]
+    const next = await db.getFirstAsync<{ seq: number; nextAttemptAt: string | null }>(
+        `SELECT seq, nextAttemptAt FROM workout_plan_edits_local
+         WHERE userId = ? ORDER BY seq ASC LIMIT 1`,
+        [userId]
     );
+    if (!next || !isAttemptDue(next.nextAttemptAt, new Date())) {
+        return null;
+    }
+
+    await db.runAsync(
+        "UPDATE workout_plan_edits_local SET attemptCount = attemptCount + 1 WHERE seq = ?",
+        [next.seq]
+    );
+    const claimed = await db.getFirstAsync<WorkoutPlanEditRow>(
+        "SELECT * FROM workout_plan_edits_local WHERE seq = ?",
+        [next.seq]
+    );
+    // Gone if the user deleted the row it was for in the meantime.
+    return claimed ?? claimNextPlanEdit(userId);
 }
 
+/**
+ * How much of the plan on this device the server's copy does not match yet:
+ * edits still queued, plus created rows still going by their device id.
+ */
 export async function countPendingPlanEdits(userId: string): Promise<number> {
     const db = await getSQLiteDb();
     const row = await db.getFirstAsync<{ total: number }>(
-        "SELECT COUNT(*) AS total FROM workout_plan_edits_local WHERE userId = ?",
-        [userId]
+        `SELECT (SELECT COUNT(*) FROM workout_plan_edits_local WHERE userId = ?)
+              + (SELECT COUNT(*) FROM workout_plan_ids_local WHERE userId = ? AND applied = 0)
+              AS total`,
+        [userId, userId]
     );
     return row?.total ?? 0;
 }
@@ -235,8 +324,7 @@ export async function recordPlanEditAttempt(
 
     await db.runAsync(
         `UPDATE workout_plan_edits_local
-         SET attemptCount = attemptCount + 1, nextAttemptAt = ?,
-             lastError = ?, updatedAt = ?
+         SET nextAttemptAt = ?, lastError = ?, updatedAt = ?
          WHERE seq = ?`,
         [nextAttemptAt, message, nowIso(), seq]
     );
@@ -247,72 +335,89 @@ export async function clearPlanEdits(userId: string) {
     await db.runAsync("DELETE FROM workout_plan_edits_local WHERE userId = ?", [userId]);
 }
 
+/** Notes the server's id for a row created on the device. */
+export async function recordServerId(userId: string, localId: string, serverId: string) {
+    const db = await getSQLiteDb();
+    await db.runAsync(
+        `INSERT OR IGNORE INTO workout_plan_ids_local (localId, userId, serverId)
+         VALUES (?, ?, ?)`,
+        [localId, userId, serverId]
+    );
+}
+
 /**
- * Replaces a device id with the one the server issued.
- *
- * Every table that can hold the id and every edit still queued behind it, in
- * one transaction: a half-applied rename would leave sets pointing at an
- * exercise that no longer exists under that name, which is not a state any
- * later pass could repair.
+ * Queues the removal of the blank first set the server adds to every new
+ * exercise. The sets made on the device are the plan; leaving this one would
+ * give each exercise an extra set nobody added.
  */
-export async function applyServerId(
-    userId: string,
-    localId: string,
-    serverId: string
-) {
-    if (localId === serverId) {
-        return;
+export async function enqueueServerSetRemoval(userId: string, setId: string) {
+    await enqueue({ userId, kind: "delete_set", targetId: setId, payload: {} });
+}
+
+/**
+ * Replaces device ids with the ones the server issued, and reports whether any
+ * plan row changed its id.
+ *
+ * Finished workouts are always rewritten, so they upload against the plan they
+ * were done on. The plan tables wait until no workout is running: its draft and
+ * the open screen are keyed by the device ids, and renaming the plan under them
+ * would drop the sets already ticked.
+ *
+ * One transaction per id: a half-applied rename would leave sets pointing at an
+ * exercise that no longer exists under that name.
+ */
+export async function applyServerIds(userId: string, isWorkoutRunning: () => boolean) {
+    const db = await getSQLiteDb();
+    const pairs = await db.getAllAsync<{ localId: string; serverId: string }>(
+        "SELECT localId, serverId FROM workout_plan_ids_local WHERE userId = ? AND applied = 0",
+        [userId]
+    );
+    let changed = false;
+
+    for (const { localId, serverId } of pairs) {
+        await db.withTransactionAsync(async () => {
+            const updatedAt = nowIso();
+            // The payload names the sets and exercises by id as well.
+            await db.runAsync(
+                `UPDATE workout_completions_local
+                 SET splitId = REPLACE(splitId, ?, ?),
+                     payloadJson = REPLACE(payloadJson, ?, ?), updatedAt = ?
+                 WHERE userId = ? AND synced = 0`,
+                [localId, serverId, localId, serverId, updatedAt, userId]
+            );
+
+            if (isWorkoutRunning()) {
+                return;
+            }
+
+            for (const [table, column] of ID_COLUMNS) {
+                await db.runAsync(
+                    `UPDATE ${table} SET ${column} = ? WHERE userId = ? AND ${column} = ?`,
+                    [serverId, userId, localId]
+                );
+            }
+            await db.runAsync(
+                "UPDATE workout_plan_ids_local SET applied = 1 WHERE localId = ?",
+                [localId]
+            );
+            changed = true;
+        });
     }
 
-    const db = await getSQLiteDb();
-    const updatedAt = nowIso();
-
-    await db.withTransactionAsync(async () => {
-        await db.runAsync(
-            "UPDATE workout_splits_local SET id = ?, updatedAt = ? WHERE userId = ? AND id = ?",
-            [serverId, updatedAt, userId, localId]
-        );
-        await db.runAsync(
-            "UPDATE workout_split_exercises_local SET id = ? WHERE userId = ? AND id = ?",
-            [serverId, userId, localId]
-        );
-        await db.runAsync(
-            "UPDATE workout_split_exercises_local SET splitId = ? WHERE userId = ? AND splitId = ?",
-            [serverId, userId, localId]
-        );
-        await db.runAsync(
-            "UPDATE workout_split_sets_local SET id = ? WHERE userId = ? AND id = ?",
-            [serverId, userId, localId]
-        );
-        await db.runAsync(
-            "UPDATE workout_split_sets_local SET splitId = ? WHERE userId = ? AND splitId = ?",
-            [serverId, userId, localId]
-        );
-        await db.runAsync(
-            "UPDATE workout_split_sets_local SET exerciseId = ? WHERE userId = ? AND exerciseId = ?",
-            [serverId, userId, localId]
-        );
-        // A workout finished on a split that was itself created offline is
-        // queued against the device id. Without this the completion uploads
-        // against an id the server cannot resolve and lands in a throwaway
-        // "Workout" split instead of the plan it was actually done on.
-        await db.runAsync(
-            `UPDATE workout_completions_local SET splitId = ?, updatedAt = ?
-             WHERE userId = ? AND splitId = ?`,
-            [serverId, updatedAt, userId, localId]
-        );
-        await db.runAsync(
-            `UPDATE workout_plan_edits_local SET targetId = ?, updatedAt = ?
-             WHERE userId = ? AND targetId = ?`,
-            [serverId, updatedAt, userId, localId]
-        );
-        await db.runAsync(
-            `UPDATE workout_plan_edits_local SET parentId = ?, updatedAt = ?
-             WHERE userId = ? AND parentId = ?`,
-            [serverId, updatedAt, userId, localId]
-        );
-    });
+    return changed;
 }
+
+/** Every column that can hold a plan row's id. */
+const ID_COLUMNS = [
+    ["workout_splits_local", "id"],
+    ["workout_split_exercises_local", "id"],
+    ["workout_split_exercises_local", "splitId"],
+    ["workout_split_sets_local", "id"],
+    ["workout_split_sets_local", "splitId"],
+    ["workout_split_sets_local", "exerciseId"],
+    ["workout_plan_edits_local", "targetId"],
+    ["workout_plan_edits_local", "parentId"],
+] as const;
 
 /* -------------------- local writes -------------------- */
 
@@ -381,12 +486,9 @@ export async function createSplitLocal(input: {
  * Built like `updateExerciseLocal`: the assignment list is assembled from the
  * fields actually passed, so editing a title cannot blank a description.
  *
- * A split the server has never been told about is the awkward case. Its
- * `create_split` is still queued carrying the old title, and an `update_split`
- * aimed at a device id would be dropped by the sync worker's unresolved-reference
- * check -- taking the rename with it. So for a local id the rename is folded
- * into that pending create instead, and the server is only ever told about the
- * split once, already carrying its current name.
+ * While the split's own create is still queued and unsent, the rename is folded
+ * into it, so the server is only ever told about the split once, already
+ * carrying its current name.
  */
 export async function updateSplitLocal(input: {
     userId: string;
@@ -395,6 +497,7 @@ export async function updateSplitLocal(input: {
     description?: string;
 }): Promise<WorkoutSplit | null> {
     const db = await getSQLiteDb();
+    const splitId = await currentPlanId(input.userId, input.splitId);
     const assignments: string[] = [];
     const values: BindValue[] = [];
     const payload: Record<string, unknown> = {};
@@ -411,62 +514,42 @@ export async function updateSplitLocal(input: {
     }
 
     if (assignments.length === 0) {
-        return getWorkoutSplitLocal(input.userId, input.splitId);
+        return getWorkoutSplitLocal(input.userId, splitId);
     }
 
     await db.runAsync(
         `UPDATE workout_splits_local SET ${assignments.join(", ")}, updatedAt = ?
          WHERE userId = ? AND id = ?`,
-        [...values, nowIso(), input.userId, input.splitId]
+        [...values, nowIso(), input.userId, splitId]
     );
 
-    if (isLocalPlanId(input.splitId)) {
-        // Fold into the queued create rather than queueing an update that would
-        // be discarded. The existing payload is read first and merged into: it
-        // also carries the description, and overwriting it with only the fields
-        // this rename touched would send a blank description to the server.
-        const pending = await db.getFirstAsync<WorkoutPlanEditRow>(
-            `SELECT * FROM workout_plan_edits_local
-             WHERE userId = ? AND kind = 'create_split' AND localId = ?`,
-            [input.userId, input.splitId]
-        );
+    const pending = await db.getFirstAsync<WorkoutPlanEditRow>(
+        `SELECT * FROM workout_plan_edits_local
+         WHERE userId = ? AND kind = 'create_split' AND localId = ?`,
+        [input.userId, splitId]
+    );
+    // Merged into the existing payload rather than replacing it: it also carries
+    // the description, which a rename must not blank.
+    const folded = pending && (await replaceUnsentPayload(pending.seq, {
+        ...(JSON.parse(pending.payloadJson) as Record<string, unknown>),
+        ...payload,
+    }));
 
-        if (pending) {
-            let existing: Record<string, unknown> = {};
-            try {
-                const parsed = JSON.parse(pending.payloadJson) as Record<string, unknown>;
-                if (parsed && typeof parsed === "object") {
-                    existing = parsed;
-                }
-            } catch {
-                // A payload that will not parse is replaced rather than merged;
-                // the create still carries the fields this edit supplies.
-            }
-
-            await db.runAsync(
-                `UPDATE workout_plan_edits_local
-                 SET payloadJson = ?, updatedAt = ? WHERE seq = ?`,
-                [
-                    JSON.stringify({ ...existing, ...payload }),
-                    nowIso(),
-                    pending.seq,
-                ]
-            );
-        }
-    } else {
+    if (!folded) {
         await enqueueUpdate({
             userId: input.userId,
             kind: "update_split",
-            targetId: input.splitId,
+            targetId: splitId,
             payload,
         });
     }
 
-    return getWorkoutSplitLocal(input.userId, input.splitId);
+    return getWorkoutSplitLocal(input.userId, splitId);
 }
 
-export async function deleteSplitLocal(userId: string, splitId: string) {
+export async function deleteSplitLocal(userId: string, id: string) {
     const db = await getSQLiteDb();
+    const splitId = await currentPlanId(userId, id);
 
     const exercises = await db.getAllAsync<{ id: string }>(
         "SELECT id FROM workout_split_exercises_local WHERE userId = ? AND splitId = ?",
@@ -492,14 +575,13 @@ export async function deleteSplitLocal(userId: string, splitId: string) {
         );
     });
 
-    const { hadPendingCreate } = await dropQueuedEditsFor(userId, [
-        splitId,
+    const { hadUnsentCreate } = await dropQueuedEditsFor(userId, splitId, [
         ...exercises.map((row) => row.id),
         ...sets.map((row) => row.id),
     ]);
 
     // Nothing to delete on a server that was never told it existed.
-    if (hadPendingCreate && isLocalPlanId(splitId)) {
+    if (hadUnsentCreate) {
         return;
     }
 
@@ -522,11 +604,12 @@ export async function createExerciseLocal(input: {
 }) {
     const db = await getSQLiteDb();
     const id = createLocalPlanId();
+    const splitId = await currentPlanId(input.userId, input.splitId);
 
     const lastOrder = await db.getFirstAsync<{ maxOrder: number | null }>(
         `SELECT MAX(orderIndex) AS maxOrder FROM workout_split_exercises_local
          WHERE userId = ? AND splitId = ?`,
-        [input.userId, input.splitId]
+        [input.userId, splitId]
     );
     const orderIndex = input.orderIndex ?? (lastOrder?.maxOrder ?? -1) + 1;
     const targetMuscle = input.targetMuscle ?? "";
@@ -539,7 +622,7 @@ export async function createExerciseLocal(input: {
         [
             id,
             input.userId,
-            input.splitId,
+            splitId,
             input.exerciseCatalogId ?? null,
             input.trackingType ?? "strength",
             input.title,
@@ -553,7 +636,7 @@ export async function createExerciseLocal(input: {
         kind: "create_exercise",
         localId: id,
         targetId: id,
-        parentId: input.splitId,
+        parentId: splitId,
         payload: {
             exerciseCatalogId: input.exerciseCatalogId ?? null,
             title: input.title,
@@ -633,6 +716,7 @@ export async function updateExerciseLocal(input: {
     exerciseCatalogId?: string | null;
 }) {
     const db = await getSQLiteDb();
+    const exerciseId = await currentPlanId(input.userId, input.exerciseId);
     const assignments: string[] = [];
     const values: BindValue[] = [];
     const payload: Record<string, unknown> = {};
@@ -659,27 +743,28 @@ export async function updateExerciseLocal(input: {
     }
 
     if (assignments.length === 0) {
-        return readExerciseLocal(input.userId, input.exerciseId);
+        return readExerciseLocal(input.userId, exerciseId);
     }
 
     await db.runAsync(
         `UPDATE workout_split_exercises_local SET ${assignments.join(", ")}
          WHERE userId = ? AND id = ?`,
-        [...values, input.userId, input.exerciseId]
+        [...values, input.userId, exerciseId]
     );
 
     await enqueueUpdate({
         userId: input.userId,
         kind: "update_exercise",
-        targetId: input.exerciseId,
+        targetId: exerciseId,
         payload,
     });
 
-    return readExerciseLocal(input.userId, input.exerciseId);
+    return readExerciseLocal(input.userId, exerciseId);
 }
 
-export async function deleteExerciseLocal(userId: string, exerciseId: string) {
+export async function deleteExerciseLocal(userId: string, id: string) {
     const db = await getSQLiteDb();
+    const exerciseId = await currentPlanId(userId, id);
 
     const sets = await db.getAllAsync<{ id: string }>(
         "SELECT id FROM workout_split_sets_local WHERE userId = ? AND exerciseId = ?",
@@ -697,12 +782,13 @@ export async function deleteExerciseLocal(userId: string, exerciseId: string) {
         );
     });
 
-    const { hadPendingCreate } = await dropQueuedEditsFor(userId, [
+    const { hadUnsentCreate } = await dropQueuedEditsFor(
+        userId,
         exerciseId,
-        ...sets.map((row) => row.id),
-    ]);
+        sets.map((row) => row.id)
+    );
 
-    if (hadPendingCreate && isLocalPlanId(exerciseId)) {
+    if (hadUnsentCreate) {
         return;
     }
 
@@ -726,6 +812,8 @@ export async function createSetLocal(input: {
 }) {
     const db = await getSQLiteDb();
     const id = createLocalPlanId();
+    const splitId = await currentPlanId(input.userId, input.splitId);
+    const exerciseId = await currentPlanId(input.userId, input.exerciseId);
     const values = {
         setNumber: input.setNumber,
         reps: input.reps ?? 0,
@@ -742,8 +830,8 @@ export async function createSetLocal(input: {
         [
             id,
             input.userId,
-            input.splitId,
-            input.exerciseId,
+            splitId,
+            exerciseId,
             values.setNumber,
             values.reps,
             values.weight,
@@ -757,7 +845,7 @@ export async function createSetLocal(input: {
         kind: "create_set",
         localId: id,
         targetId: id,
-        parentId: input.exerciseId,
+        parentId: exerciseId,
         payload: values,
     });
 
@@ -774,6 +862,7 @@ export async function updateSetLocal(input: {
     durationMinutes?: number;
 }) {
     const db = await getSQLiteDb();
+    const setId = await currentPlanId(input.userId, input.setId);
     const columns = [
         "setNumber",
         "reps",
@@ -802,28 +891,29 @@ export async function updateSetLocal(input: {
     await db.runAsync(
         `UPDATE workout_split_sets_local SET ${assignments.join(", ")}
          WHERE userId = ? AND id = ?`,
-        [...values, input.userId, input.setId]
+        [...values, input.userId, setId]
     );
 
     await enqueueUpdate({
         userId: input.userId,
         kind: "update_set",
-        targetId: input.setId,
+        targetId: setId,
         payload,
     });
 }
 
-export async function deleteSetLocal(userId: string, setId: string) {
+export async function deleteSetLocal(userId: string, id: string) {
     const db = await getSQLiteDb();
+    const setId = await currentPlanId(userId, id);
 
     await db.runAsync(
         "DELETE FROM workout_split_sets_local WHERE userId = ? AND id = ?",
         [userId, setId]
     );
 
-    const { hadPendingCreate } = await dropQueuedEditsFor(userId, [setId]);
+    const { hadUnsentCreate } = await dropQueuedEditsFor(userId, setId);
 
-    if (hadPendingCreate && isLocalPlanId(setId)) {
+    if (hadUnsentCreate) {
         return;
     }
 

@@ -40,7 +40,7 @@ import {
     shouldDiscardUpload,
 } from "../services/sync/uploadFailure";
 import { pushWorkoutPlanEdits } from "../services/workout/planSync";
-import { hasPendingSplitCreate, isLocalPlanId } from "../db/workoutPlanEdits";
+import { hasPendingSplitCreate, isLocalPlanId, toServerPlanId } from "../db/workoutPlanEdits";
 
 type FoodLogSnapshot = FoodDiaryNutrients & {
     name?: string;
@@ -176,6 +176,12 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                         queryKey: queryKeys.workouts.splits,
                     });
                 }
+                if (planOutcome.idsChanged) {
+                    void queryClient.invalidateQueries({
+                        queryKey: queryKeys.workouts.all,
+                        predicate: (query) => query.queryKey[1] !== "catalog",
+                    });
+                }
             } catch (error) {
                 // Never fatal to the run: the meals and workouts
                 // below are unrelated to the plan and must still get their turn.
@@ -243,6 +249,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                         completion.payloadJson
                     ) as OfflineWorkoutCompletionPayload;
                     let sessionId = completion.serverSessionId ?? payload.sessionId;
+                    const splitId = await toServerPlanId(userId, completion.splitId);
 
                     // The split was made on this device and its create has not
                     // gone through yet (the plan push above failed or is backing
@@ -250,14 +257,14 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                     // record the workout against a throwaway "Workout" split.
                     if (
                         !sessionId &&
-                        isLocalPlanId(completion.splitId) &&
-                        (await hasPendingSplitCreate(userId, completion.splitId))
+                        isLocalPlanId(splitId) &&
+                        (await hasPendingSplitCreate(userId, splitId))
                     ) {
                         continue;
                     }
 
                     if (!sessionId) {
-                        if (isUuid(completion.splitId)) {
+                        if (isUuid(splitId)) {
                             try {
                                 // `startedAt` is what makes a workout done on
                                 // Monday and uploaded on Wednesday count for
@@ -270,7 +277,7 @@ export function useOfflineSync(options: OfflineSyncOptions = {}) {
                                 // leave a second session behind.
                                 const started = await startWorkoutSession(
                                     token,
-                                    completion.splitId,
+                                    splitId,
                                     "",
                                     {
                                         startedAt: payload.startedAt,

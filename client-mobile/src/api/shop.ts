@@ -45,6 +45,8 @@ export type MembershipPlan = {
     benefits: string[];
     badge: string | null;
     monthlyPurchaseLimit: MonthlyPurchaseLimit | null;
+    /** What buyers in India pay over UPI; only on the membership catalogue. */
+    upiPriceMinor?: number | null;
 };
 
 export type XpRewardStatus = "locked" | "claimable" | "claimed";
@@ -238,6 +240,53 @@ export const createMembershipCheckout = async (
     );
 
     return response.data;
+};
+
+export type UpiOrder = {
+    id: string;
+    planId: string;
+    /** The exact amount to pay, paise included. */
+    amountMinor: number;
+    status: "pending" | "paid" | "failed" | "cancelled";
+    /** The buyer sent a UTR and it is being checked by hand. */
+    reported: boolean;
+    /** False: the buyer has to send the UTR, no bank alert will confirm it. */
+    confirmsByItself: boolean;
+    upiUri: string;
+    createdAt: string;
+};
+
+export const createUpiOrder = async (token: string, planId: string): Promise<UpiOrder> => {
+    const response = await api.post(
+        `/shop/memberships/${planId}/upi-orders`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+
+    return response.data.order;
+};
+
+export const getUpiOrder = async (token: string, orderId: string): Promise<UpiOrder> => {
+    const response = await api.get(`/shop/upi-orders/${orderId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+
+    return response.data.order;
+};
+
+/** Sends the 12-digit UTR for an admin to check. */
+export const reportUpiPayment = async (
+    token: string,
+    orderId: string,
+    utr: string
+): Promise<UpiOrder> => {
+    const response = await api.post(
+        `/shop/upi-orders/${orderId}/report`,
+        { utr },
+        { headers: { Authorization: `Bearer ${token}` } }
+    );
+
+    return response.data.order;
 };
 
 export const syncMembershipCheckout = async (

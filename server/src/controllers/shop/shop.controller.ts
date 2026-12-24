@@ -31,11 +31,17 @@ import {
     coinPackCheckoutSchema,
     coinPackIdSchema,
     membershipCheckoutSchema,
+    upiReportSchema,
     shopCatalogIdSchema,
     shopCoinPackIdSchema,
     shopIdempotencySchema,
 } from "../../utils/shop.zod.js";
 import { watchAdsRateLimiter } from "../../middleware/rateLimiter.js";
+import {
+    createUpiOrder,
+    getUpiOrder,
+    reportUpiPayment,
+} from "../../services/upi.service.js";
 import {
     createPaddleCoinPackCheckout,
     parsePaddleCoinPackPayment,
@@ -418,6 +424,36 @@ membershipCheckoutRouter.post("/memberships/:planId/orders", async (req: Request
         });
     } catch (error) {
         return handleShopError(error, res, "Failed to create membership checkout");
+    }
+});
+
+// UPI, for buyers in India. The app decides who sees it from the phone's region;
+// nothing here is worth faking, since paying needs an Indian bank account.
+membershipCheckoutRouter.post("/memberships/:planId/upi-orders", async (req: Request, res: Response) => {
+    try {
+        const planId = shopCatalogIdSchema.parse(req.params.planId);
+        return res.status(201).json({ success: true, order: await createUpiOrder(req.userId!.id, planId) });
+    } catch (error) {
+        return handleShopError(error, res, "Failed to start the UPI payment");
+    }
+});
+
+membershipCheckoutRouter.get("/upi-orders/:orderId", async (req: Request, res: Response) => {
+    try {
+        const orderId = profileShopItemIdSchema.parse(req.params.orderId);
+        return res.status(200).json({ success: true, order: await getUpiOrder(req.userId!.id, orderId) });
+    } catch (error) {
+        return handleShopError(error, res, "Failed to check the UPI payment");
+    }
+});
+
+membershipCheckoutRouter.post("/upi-orders/:orderId/report", async (req: Request, res: Response) => {
+    try {
+        const orderId = profileShopItemIdSchema.parse(req.params.orderId);
+        const { utr } = upiReportSchema.parse(req.body);
+        return res.status(200).json({ success: true, order: await reportUpiPayment(req.userId!.id, orderId, utr) });
+    } catch (error) {
+        return handleShopError(error, res, "Failed to save the payment number");
     }
 });
 

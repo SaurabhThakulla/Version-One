@@ -12,13 +12,18 @@ import {
     updateWorkoutSplit,
 } from "../../api/workout";
 import {
-    applyServerId,
+    applyServerIds,
+    claimNextPlanEdit,
+    countPendingPlanEdits,
     deletePlanEdit,
-    getDuePlanEdits,
+    enqueueServerSetRemoval,
     isLocalPlanId,
     recordPlanEditAttempt,
+    recordServerId,
+    toServerPlanId,
     type WorkoutPlanEditRow,
 } from "../../db/workoutPlanEdits";
+import { useActiveWorkoutDraftStore } from "../../store/activeWorkoutDraftStore";
 import { classifyUploadFailure } from "../sync/uploadFailure";
 import { getNextAttemptAt } from "./syncBackoff";
 
@@ -44,6 +49,8 @@ export type PlanSyncOutcome = {
     remainingCount: number;
     /** Set when the run stopped on something that will not resolve by itself. */
     stoppedOnAuth: boolean;
+    /** Set when plan rows took on their server ids, so cached plans are out of date. */
+    idsChanged: boolean;
 };
 
 type EditPayload = Record<string, unknown>;
@@ -63,14 +70,24 @@ const asNumber = (value: unknown) =>
 /**
  * Whether this edit can be sent at all.
  *
- * A device id still sitting in `targetId` or `parentId` by the time the edit
- * comes round means the create it depended on never reached the server -- it
- * was rejected and dropped. Sending this would be a write against a row that
- * does not exist, so the edit goes with it. The next downward sync replaces the
- * local plan with the server's, which is what puts the two back in agreement.
+ * A device id that is still not resolved by the time the edit comes round means
+ * the create it depended on never reached the server -- it was rejected and
+ * dropped. Sending this would be a write against a row that does not exist, so
+ * the edit goes with it. The next downward sync replaces the local plan with the
+ * server's, which is what puts the two back in agreement.
+ *
+ * A create's own target is always a device id -- that is the row it is about to
+ * make -- so for those only the parent counts.
  */
+const isCreate = (row: WorkoutPlanEditRow) => row.kind.startsWith("create_");
 const hasUnresolvedReference = (row: WorkoutPlanEditRow) =>
-    isLocalPlanId(row.targetId) || isLocalPlanId(row.parentId);
+    (!isCreate(row) && isLocalPlanId(row.targetId)) || isLocalPlanId(row.parentId);
+
+/** A running workout, or one that may be: the draft is read from disk on launch. */
+const isWorkoutRunning = (userId: string) => {
+    const { draft, hydratedUserId } = useActiveWorkoutDraftStore.getState();
+    return hydratedUserId !== userId || draft?.userId === userId;
+};
 
 async function pushEdit(
     token: string,
@@ -80,6 +97,9 @@ async function pushEdit(
     const payload = readPayload(row);
     const targetId = row.targetId ?? "";
     const parentId = row.parentId ?? "";
+    // The device id never changes between attempts, so a create whose answer was
+    // lost gets back the row it already made instead of making another.
+    const clientMutationId = row.localId ?? undefined;
 
     switch (row.kind) {
         case "create_split": {
@@ -88,12 +108,13 @@ async function pushEdit(
             // otherwise be rejected, discarded, and wiped off the device by the
             // next downward sync -- taking the user's plan with it.
             const response = await createWorkoutSplit(token, {
+                clientMutationId,
                 title: toServerSplitTitle(asString(payload.title)),
                 description: toServerSplitDescription(asString(payload.description)),
             });
             const serverId = response.split?.id ?? response.splitId;
             if (serverId && row.localId) {
-                await applyServerId(userId, row.localId, serverId);
+                await recordServerId(userId, row.localId, serverId);
             }
             return;
         }
@@ -115,6 +136,7 @@ async function pushEdit(
 
         case "create_exercise": {
             const response = await createWorkoutExercise(token, parentId, {
+                clientMutationId,
                 exerciseCatalogId:
                     typeof payload.exerciseCatalogId === "string"
                         ? payload.exerciseCatalogId
@@ -125,7 +147,13 @@ async function pushEdit(
             });
             const serverId = response.exercise?.id ?? response.exerciseId;
             if (serverId && row.localId) {
-                await applyServerId(userId, row.localId, serverId);
+                await recordServerId(userId, row.localId, serverId);
+            }
+            // Blank ones only: on a repeat, the sets may have been filled in elsewhere.
+            for (const set of response.exercise?.sets ?? []) {
+                if (!set.reps && !set.weight && !set.distanceKm && !set.durationMinutes) {
+                    await enqueueServerSetRemoval(userId, set.id);
+                }
             }
             return;
         }
@@ -156,6 +184,7 @@ async function pushEdit(
 
         case "create_set": {
             const response = await createWorkoutSet(token, parentId, {
+                clientMutationId,
                 setNumber: asNumber(payload.setNumber) ?? 1,
                 reps: asNumber(payload.reps) ?? 0,
                 weight: asNumber(payload.weight) ?? 0,
@@ -164,7 +193,7 @@ async function pushEdit(
             });
             const serverId = response.set?.id;
             if (serverId && row.localId) {
-                await applyServerId(userId, row.localId, serverId);
+                await recordServerId(userId, row.localId, serverId);
             }
             return;
         }
@@ -200,12 +229,29 @@ export async function pushWorkoutPlanEdits(
     token: string,
     userId: string
 ): Promise<PlanSyncOutcome> {
-    const edits = await getDuePlanEdits(userId);
     let pushedCount = 0;
     let stoppedOnAuth = false;
-    let stoppedAt = edits.length;
 
-    for (const [index, row] of edits.entries()) {
+    // One at a time from the queue rather than from a list read up front, so
+    // each edit sees the ids the ones before it were given and the latest values.
+    for (;;) {
+        const queued = await claimNextPlanEdit(userId);
+        if (!queued) {
+            break;
+        }
+
+        const row = {
+            ...queued,
+            targetId: queued.targetId && (await toServerPlanId(userId, queued.targetId)),
+            parentId: queued.parentId && (await toServerPlanId(userId, queued.parentId)),
+        };
+
+        // Created already, but the app closed before the edit was cleared.
+        if (isCreate(row) && row.localId && !isLocalPlanId(await toServerPlanId(userId, row.localId))) {
+            await deletePlanEdit(row.seq);
+            continue;
+        }
+
         if (hasUnresolvedReference(row)) {
             console.warn(
                 `Dropping plan edit ${row.seq}: the row it changes was never created on the server.`
@@ -232,18 +278,20 @@ export async function pushWorkoutPlanEdits(
 
             await recordPlanEditAttempt(
                 row.seq,
-                getNextAttemptAt(row.attemptCount + 1, new Date()).toISOString(),
+                getNextAttemptAt(row.attemptCount, new Date()).toISOString(),
                 error
             );
             stoppedOnAuth = failure === "auth";
-            stoppedAt = index;
             break;
         }
     }
 
+    const idsChanged = await applyServerIds(userId, () => isWorkoutRunning(userId));
+
     return {
         pushedCount,
-        remainingCount: Math.max(edits.length - stoppedAt, 0),
+        remainingCount: await countPendingPlanEdits(userId),
         stoppedOnAuth,
+        idsChanged,
     };
 }

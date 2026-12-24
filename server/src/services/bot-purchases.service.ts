@@ -3,6 +3,7 @@ import { and, desc, eq, gt, inArray, ne } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { users } from "../db/schema.js";
 import { membershipOrders, membershipPlans, paddleCoinOrders } from "../db/shop.schema.js";
+import { listReportedUpiPayments } from "./upi.service.js";
 import { revenueCatEntitlements, revenueCatWebhookEvents } from "../db/revenuecat.schema.js";
 
 export type BotPurchaseKind =
@@ -10,12 +11,14 @@ export type BotPurchaseKind =
     | "coins"
     | "store_new"
     | "store_renewal"
-    | "store_one_time";
+    | "store_one_time"
+    /** A UPI payment a buyer says they made; an admin has to check it. */
+    | "upi_claim";
 
 export type BotPurchase = {
     /** Stable across polls: the source table's key behind a short prefix. */
     id: string;
-    source: "paddle" | "play_store" | "app_store" | "store";
+    source: "paddle" | "upi" | "play_store" | "app_store" | "store";
     kind: BotPurchaseKind;
     buyer: string;
     product: string;
@@ -57,8 +60,10 @@ export const mergePurchaseFeed = (
 
 export const listPurchasesSince = async (
     after: Date,
-    limit: number
+    limit: number,
+    options: { claims?: boolean } = {}
 ): Promise<BotPurchase[]> => {
+    const claims = options.claims ? await listReportedUpiPayments() : [];
     const [membershipRows, coinRows, storeRows] = await Promise.all([
         db
             .select({
@@ -67,6 +72,7 @@ export const listPurchasesSince = async (
                 planTitle: membershipPlans.title,
                 amountMinor: membershipOrders.amountMinor,
                 currency: membershipOrders.currency,
+                provider: membershipOrders.provider,
                 at: membershipOrders.updatedAt,
             })
             .from(membershipOrders)
@@ -138,9 +144,21 @@ export const listPurchasesSince = async (
     const storeBuyerById = new Map(storeBuyers.map((buyer) => [buyer.userId, buyer]));
 
     return mergePurchaseFeed([
+        claims
+            .filter((row) => row.reportedAt > after)
+            .map((row) => ({
+                id: `uc:${row.id}:${row.utr}`,
+                source: "upi",
+                kind: "upi_claim",
+                buyer: row.username,
+                product: `${row.planTitle} (UTR ${row.utr})`,
+                amountMinor: row.amountMinor,
+                currency: "INR",
+                at: row.reportedAt.toISOString(),
+            })),
         membershipRows.map((row) => ({
             id: `mo:${row.id}`,
-            source: "paddle",
+            source: row.provider === "upi" ? "upi" : "paddle",
             kind: "membership",
             buyer: row.username,
             product: row.planTitle,

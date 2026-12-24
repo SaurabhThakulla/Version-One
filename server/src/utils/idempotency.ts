@@ -1,3 +1,5 @@
+import { and, eq } from "drizzle-orm";
+
 import { db } from "../db/index.js";
 import { processedMutations } from "../db/mutations.schema.js";
 
@@ -28,6 +30,41 @@ export const claimMutation = async (
         .returning({ id: processedMutations.id });
 
     return inserted.length > 0;
+};
+
+/**
+ * `claimMutation` for a create whose retry has to answer with the row the first
+ * attempt made. The claim's own id becomes that row's id, so no second lookup
+ * table is needed: insert the row under `id` when `isNew`, read it back otherwise.
+ *
+ * Without a `clientMutationId` there is no `id` and the database picks one.
+ */
+export const claimCreate = async (
+    executor: DbExecutor,
+    userId: string,
+    clientMutationId?: string
+): Promise<{ isNew: true; id?: string } | { isNew: false; id: string }> => {
+    if (!clientMutationId) {
+        return { isNew: true };
+    }
+
+    const [claimed] = await executor
+        .insert(processedMutations)
+        .values({ userId, clientMutationId })
+        .onConflictDoNothing()
+        .returning({ id: processedMutations.id });
+    if (claimed) {
+        return { isNew: true, id: claimed.id };
+    }
+
+    const [existing] = await executor
+        .select({ id: processedMutations.id })
+        .from(processedMutations)
+        .where(and(
+            eq(processedMutations.userId, userId),
+            eq(processedMutations.clientMutationId, clientMutationId)
+        ));
+    return { isNew: false, id: existing!.id };
 };
 
 /** Safely extracts a non-empty `clientMutationId` from an untrusted request body. */

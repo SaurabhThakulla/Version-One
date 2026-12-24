@@ -31,6 +31,7 @@ import {
     type PaddleMembershipPayment,
     type PaddleSubscriptionLifecycle,
 } from "./paddle.service.js";
+import { UPI_PRICES_MINOR } from "./upi.utils.js";
 
 const readPositiveIntEnv = (name: string, fallback: number) => {
     const parsed = Number(process.env[name]);
@@ -188,6 +189,8 @@ export const getMembershipCatalogue = async (
                     durationDays: plan.durationDays,
                     benefits: plan.benefits,
                     badge: plan.badge,
+                    /** What buyers in India pay over UPI. Older apps ignore it. */
+                    upiPriceMinor: UPI_PRICES_MINOR[plan.id] ?? null,
                     // Only meaningful alongside a user's purchase history, which
                     // this endpoint deliberately does not load.
                     monthlyPurchaseLimit: null,
@@ -821,6 +824,17 @@ export const purchaseBanner = async (
     return getShop(userId);
 };
 
+/** Refuses a second purchase while Paddle still bills the first one by itself. */
+export const assertNoRenewingPlan = async (userId: string) => {
+    const renewing = await getActivePaddleSubscription(userId);
+    if (renewing?.autoRenew) {
+        throw new ShopServiceError(
+            "Your plan already renews automatically. To switch plans, cancel it in Settings first -- you keep the time you've already paid for -- then choose the new plan.",
+            409
+        );
+    }
+};
+
 export const createMembershipOrder = async (
     userId: string,
     planId: string,
@@ -839,13 +853,7 @@ export const createMembershipOrder = async (
     // every period, so switching goes through cancel first -- which keeps the
     // time already paid for (see cancelOwnPaddleSubscription).
     if (process.env.PADDLE_DEMO_MODE !== "true") {
-        const renewing = await getActivePaddleSubscription(userId);
-        if (renewing?.autoRenew) {
-            throw new ShopServiceError(
-                "Your plan already renews automatically. To switch plans, cancel it in Settings first -- you keep the time you've already paid for -- then choose the new plan.",
-                409
-            );
-        }
+        await assertNoRenewingPlan(userId);
     }
 
     const { order, plan } = await db.transaction(async (tx) => {
@@ -1113,6 +1121,81 @@ export const applyPaddleSubscriptionLifecycle = async (
         .where(eq(userSubscriptions.paddleSubscriptionId, input.paddleSubscriptionId));
 };
 
+/**
+ * Turns a paid order into access. Shared by every cash payment method, so they
+ * all queue behind the time a buyer already has.
+ */
+export const grantPaidPeriod = async (
+    tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+    input: {
+        userId: string;
+        role: string;
+        plan: { id: string; durationDays: number };
+        orderId: string;
+        /** Set when Paddle will bill again by itself. */
+        paddleSubscriptionId?: string | undefined;
+    }
+) => {
+    const now = new Date();
+    // FIFO queue, deliberately not scoped to this plan: whatever the user is
+    // already running -- any plan -- is used up first, and this purchase
+    // joins the back of the line regardless of whether it matches. Matching
+    // on userId alone (ignoring plan) finds the tail of that queue, since
+    // every queued row is inserted with status "active" even though its
+    // startsAt is in the future; ordering by endsAt desc walks to the last
+    // one in the chain, however many are already stacked up.
+    //
+    // selectActiveLegacySubscription() in membership.service.ts requires
+    // startsAt <= now, so a future-dated row like this one grants nothing
+    // until its turn comes -- that delay is the intended behavior, not a bug:
+    // the buyer keeps the time they already paid for on the current plan, and
+    // this purchase does not start until it is actually used.
+    const [latestSubscription] = await tx
+        .select({ endsAt: userSubscriptions.endsAt })
+        .from(userSubscriptions)
+        .where(
+            and(
+                eq(userSubscriptions.userId, input.userId),
+                eq(userSubscriptions.status, "active"),
+                gt(userSubscriptions.endsAt, now)
+            )
+        )
+        .orderBy(desc(userSubscriptions.endsAt))
+        .limit(1);
+
+    const startsFresh = !(latestSubscription && latestSubscription.endsAt > now);
+    const startsAt = startsFresh ? now : latestSubscription!.endsAt;
+    // Subscriptions follow Paddle's calendar billing, not a fixed day count;
+    // see computeMembershipPeriodEnd.
+    const endsAt = computeMembershipPeriodEnd(startsAt, input.plan.durationDays, {
+        recurring: Boolean(input.paddleSubscriptionId),
+        startsFresh,
+    });
+
+    await tx.insert(userSubscriptions).values({
+        userId: input.userId,
+        planId: input.plan.id,
+        orderId: input.orderId,
+        status: "active",
+        startsAt,
+        endsAt,
+        // True whenever Paddle will bill again by itself. Purely informational
+        // here -- access is these stacked fixed periods, not a live status --
+        // but it is what tells the user whether to expect another charge.
+        autoRenew: Boolean(input.paddleSubscriptionId),
+        paddleSubscriptionId: input.paddleSubscriptionId,
+    });
+
+    // Recompute role *and* membershipTier from the subscription just
+    // inserted, rather than hand-setting role. A hand-set role only ever
+    // knew how to say "premium", so a Starter purchase left both columns
+    // untouched and the buyer looked unsubscribed until some unrelated sync
+    // ran. This also keeps admins intact and expires cleanly on its own.
+    if (input.role !== "admin") {
+        await syncUserMembershipRoleWithDatabase(tx, input.userId);
+    }
+};
+
 export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPayment) => {
     await db.transaction(async (tx) => {
         let [order] = await tx
@@ -1278,64 +1361,13 @@ export const creditPaddleMembershipPurchase = async (input: PaddleMembershipPaym
             })
             .where(eq(membershipOrders.id, order.id));
 
-        const now = new Date();
-        // FIFO queue, deliberately not scoped to this plan: whatever the user is
-        // already running -- any plan -- is used up first, and this purchase
-        // joins the back of the line regardless of whether it matches. Matching
-        // on userId alone (ignoring plan) finds the tail of that queue, since
-        // every queued row is inserted with status "active" even though its
-        // startsAt is in the future; ordering by endsAt desc walks to the last
-        // one in the chain, however many are already stacked up.
-        //
-        // selectActiveLegacySubscription() in membership.service.ts requires
-        // startsAt <= now, so a future-dated row like this one grants nothing
-        // until its turn comes -- that delay is the intended behavior, not a bug:
-        // the buyer keeps the time they already paid for on the current plan, and
-        // this purchase does not start until it is actually used.
-        const [latestSubscription] = await tx
-            .select({ endsAt: userSubscriptions.endsAt })
-            .from(userSubscriptions)
-            .where(
-                and(
-                    eq(userSubscriptions.userId, input.userId),
-                    eq(userSubscriptions.status, "active"),
-                    gt(userSubscriptions.endsAt, now)
-                )
-            )
-            .orderBy(desc(userSubscriptions.endsAt))
-            .limit(1);
-
-        const startsFresh = !(latestSubscription && latestSubscription.endsAt > now);
-        const startsAt = startsFresh ? now : latestSubscription!.endsAt;
-        // Subscriptions follow Paddle's calendar billing, not a fixed day count;
-        // see computeMembershipPeriodEnd.
-        const endsAt = computeMembershipPeriodEnd(startsAt, plan.durationDays, {
-            recurring: Boolean(input.paddleSubscriptionId),
-            startsFresh,
-        });
-
-        await tx.insert(userSubscriptions).values({
+        await grantPaidPeriod(tx, {
             userId: input.userId,
-            planId: plan.id,
+            role: user.role,
+            plan,
             orderId: order.id,
-            status: "active",
-            startsAt,
-            endsAt,
-            // True whenever Paddle will bill again by itself. Purely informational
-            // here -- access is these stacked fixed periods, not a live status --
-            // but it is what tells the user whether to expect another charge.
-            autoRenew: Boolean(input.paddleSubscriptionId),
             paddleSubscriptionId: input.paddleSubscriptionId,
         });
-
-        // Recompute role *and* membershipTier from the subscription just
-        // inserted, rather than hand-setting role. A hand-set role only ever
-        // knew how to say "premium", so a Starter purchase left both columns
-        // untouched and the buyer looked unsubscribed until some unrelated sync
-        // ran. This also keeps admins intact and expires cleanly on its own.
-        if (user.role !== "admin") {
-            await syncUserMembershipRoleWithDatabase(tx, input.userId);
-        }
     });
 
     return getShop(input.userId);

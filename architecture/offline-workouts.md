@@ -55,6 +55,8 @@ signal.
 | `workout_splits_local` | The user's plans | Per user |
 | `workout_split_exercises_local` | Exercises in each plan | Per user |
 | `workout_split_sets_local` | Planned sets | Per user |
+| `workout_plan_edits_local` | Plan edits waiting to upload, replayed oldest first | Per user |
+| `workout_plan_ids_local` | The server id issued for each plan row created on the device | Per user |
 | `workout_completions_local` | Finished workouts waiting to upload, with retry state | Per user |
 | `sync_queue` | Generic upload queue (also food logs) | Per user |
 
@@ -152,6 +154,22 @@ Signed in and online
 Each step fails independently. A catalog refresh that cannot reach the server
 does not stop the splits from being cached, and neither is undone by a GIF that
 would not download — the device keeps whatever it already had.
+
+The splits step is skipped while plan edits are pending, and its answer is
+dropped if an edit was made during the request: it replaces the whole list.
+
+### Upward — plan edits
+
+Creating or editing a plan writes the plan tables and queues an edit in
+`workout_plan_edits_local`. Before finished workouts are uploaded, the queue is
+replayed one edit at a time, oldest first. An edit that fails holds back the ones
+behind it until its backoff ends; an edit whose upload has started is never
+merged into, so a newer value is queued separately.
+
+New rows carry a `localplan_` id. The server's id is recorded in
+`workout_plan_ids_local` when the create succeeds and used for uploads at once,
+but the plan tables only switch to it when no workout is running, because the
+active draft is keyed by the device ids. Screens holding an old id still resolve.
 
 ### Upward — getting a finished workout to the server
 
@@ -277,6 +295,12 @@ Two uploads of the same workout can never produce two history rows.
 Session *start* is idempotent too, under a `start:`-prefixed id. Without it, an
 app killed between a successful start and its finish would open a second session
 on retry and leave the first active forever.
+
+Creating a split, exercise or set is idempotent as well. The app sends the row's
+`localplan_` id as `clientMutationId`, and the claim's own id becomes the new
+row's id, so a retry finds the row the first attempt made and returns it with
+`200 { replayed: true }`. If that row was deleted since, the retry gets a 404 and
+the app drops the create. Requests without an id always create a row.
 
 ## Conflict Handling
 

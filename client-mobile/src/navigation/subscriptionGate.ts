@@ -24,3 +24,19 @@ export function resolveAppNavigationGate(input: {
         ? "authorized"
         : "paywall";
 }
+
+/**
+ * A new user sees the plans once, on Home, after their first log: the value
+ * before the price. "drop" clears the offer without showing it.
+ */
+export function resolveFirstLogOffer(input: {
+    pending: boolean;
+    onHome: boolean;
+    hasLogged: boolean;
+    accessKnown: boolean;
+    isPremium: boolean;
+}): "wait" | "show" | "drop" {
+    if (!input.pending || !input.accessKnown) return "wait";
+    if (input.isPremium) return "drop";
+    return input.onHome && input.hasLogged ? "show" : "wait";
+}
